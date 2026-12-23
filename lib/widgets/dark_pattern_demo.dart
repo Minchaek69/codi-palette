@@ -1,8 +1,9 @@
 // 다크패턴 예시 자리 — 학습용 1개만. 기본은 꺼짐(☰ → 다크패턴 예시 보기).
 // 유형: "미리 체크된 선택" — 사용자가 고르지 않았는데 동의한 상태로 시작한다.
-// 체크 값은 어디에도 저장 · 전송하지 않는다(실제 수집 없음). 내 앱의 다크패턴으로 바꾼다.
+// 체크 값은 어디에도 저장 · 전송하지 않는다(실제 수집 없음).
 import 'package:flutter/material.dart';
 
+/// StatefulWidget: 두 체크박스의 값은 이 예시 안에서만 쓰고 버린다.
 class DarkPatternDemo extends StatefulWidget {
   const DarkPatternDemo({super.key});
 
@@ -39,8 +40,12 @@ class _DarkPatternDemoState extends State<DarkPatternDemo> {
         contentPadding: EdgeInsets.zero,
         value: _honestChecked,
         onChanged: (v) => setState(() => _honestChecked = v ?? false),
-        title: const Text('(선택) 새 옷 입고 알림 받기'),
-        subtitle: const Text('주 1회 · 설정에서 언제든 끌 수 있어요'),
+        title: const Text('(선택) 혜택 및 제휴 브랜드 정보 받기'),
+        // 제목과 같은 크기 · 같은 진하기
+        subtitle: Text(
+          '주 1회 · 설정에서 언제든 끌 수 있어요',
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
       ),
       why: '비어 있는 채로 시작하고, 무엇을 얼마나 받는지 · 끄는 방법을 같은 크기로 보여 줍니다.',
     );

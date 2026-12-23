@@ -1,3 +1,4 @@
+import AVFoundation
 import Flutter
 import UIKit
 
@@ -36,6 +37,12 @@ final class PhotoPicker: NSObject, UIImagePickerControllerDelegate, UINavigation
   private func open(_ source: UIImagePickerController.SourceType, _ result: @escaping FlutterResult) {
     guard UIImagePickerController.isSourceTypeAvailable(source) else {
       result(FlutterError(code: "unavailable", message: "이 기기에서는 카메라를 쓸 수 없습니다.", details: nil))
+      return
+    }
+    // 권한을 거절해 둔 채로 열면 까만 화면만 나온다
+    if source == .camera,
+      [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) {
+      result(FlutterError(code: "denied", message: "설정에서 카메라 권한을 켜 주세요.", details: nil))
       return
     }
     let window = UIApplication.shared.connectedScenes
@@ -77,7 +84,12 @@ final class PhotoPicker: NSObject, UIImagePickerControllerDelegate, UINavigation
     let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
+    format.opaque = true
     return UIGraphicsImageRenderer(size: size, format: format)
-      .jpegData(withCompressionQuality: 0.82) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+      .jpegData(withCompressionQuality: 0.82) { context in
+        UIColor.white.setFill()  // 투명한 그림은 흰 바탕에 얹는다
+        context.fill(CGRect(origin: .zero, size: size))
+        image.draw(in: CGRect(origin: .zero, size: size))
+      }
   }
 }

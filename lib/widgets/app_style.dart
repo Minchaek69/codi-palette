@@ -1,57 +1,81 @@
-// 화면 스타일 2가지의 색 · 모양을 정하는 곳. 옷 색이 주인공이 되도록 화면은 채도를 낮췄다.
-//   색 띠(band)  — 회녹색 바탕, 옷 색을 넓은 띠로
-//   옷장(closet) — 회청색 바탕, 옷 모양을 그 옷 색으로
+// 화면의 색 · 글자 · 모양을 정하는 곳. 바탕은 거의 흰색, 글자와 버튼은 먹색 하나로 두고
+// 색은 옷과 사진에만 남긴다 → 채도가 낮아도 옷이 또렷하게 보인다.
+//   색 띠(band)    — 흰 바탕, 옷 색을 면으로
+//   옷 그림(closet) — 옅은 회색 바탕에 흰 카드, 옷 모양을 그 옷 색으로
 import 'package:flutter/material.dart';
 
+import '../models/weather.dart';
 import '../viewmodels/settings_view_model.dart';
 
-const _ink = Color(0xFF2D3133);
+const _ink = Color(0xFF141518);
+
+/// 날씨 카드 바탕 — 추우면 옅은 하늘빛, 더우면 옅은 살구빛, 비 · 눈이면 옅은 보랏빛
+List<Color> weatherTint(DayWeather w) => w.isWet
+    ? const [Color(0xFFE6E5F1), Color(0xFFF1F0F6)]
+    : w.feels >= 18
+    ? const [Color(0xFFF8E9DF), Color(0xFFFAF4EC)]
+    : const [Color(0xFFDFE8F3), Color(0xFFF0F2F8)];
+
+/// 화면 좌우 여백 — 넓은 창에서는 내용을 가운데 640px로 모은다
+double sideOf(BuildContext context) {
+  final side = (MediaQuery.sizeOf(context).width - 640) / 2;
+  return side > 16 ? side : 16;
+}
 
 ThemeData buildAppTheme(AppStyle style) {
-  final (bg, card, muted, accent) = switch (style) {
+  final (bg, card, muted) = switch (style) {
     AppStyle.band => (
-      const Color(0xFFE6E9E5),
-      const Color(0xFFF4F6F3),
-      const Color(0xFFD5DAD4),
-      const Color(0xFF535F57),
+      Colors.white,
+      const Color(0xFFF5F5F4),
+      const Color(0xFFEAEAE9),
     ),
     AppStyle.closet => (
-      const Color(0xFFE4E7EA),
-      const Color(0xFFF4F6F7),
-      const Color(0xFFD3D8DD),
-      const Color(0xFF55616C),
+      const Color(0xFFF2F3F5),
+      Colors.white,
+      const Color(0xFFE3E5E9),
     ),
   };
 
-  final scheme = ColorScheme.fromSeed(seedColor: accent).copyWith(
-    primary: accent,
+  final scheme = ColorScheme.fromSeed(seedColor: _ink).copyWith(
+    primary: _ink,
     onPrimary: Colors.white,
-    primaryContainer: accent,
+    primaryContainer: _ink,
     onPrimaryContainer: Colors.white,
     secondaryContainer: muted,
     onSecondaryContainer: _ink,
     surface: bg,
     onSurface: _ink,
-    onSurfaceVariant: const Color(0xFF565D61),
+    onSurfaceVariant: const Color(0xFF63666D),
     surfaceContainerLow: card,
+    surfaceContainer: bg,
+    surfaceContainerHigh: bg,
     surfaceContainerHighest: muted,
-    outline: const Color(0xFF858C90),
+    surfaceTint: Colors.transparent,
+    outline: const Color(0xFF8A8D94),
     outlineVariant: muted,
   );
   final base = ThemeData(colorScheme: scheme, useMaterial3: true);
   final text = base.textTheme;
   const pill = StadiumBorder();
-  const buttonSize = Size(64, 52);
+
+  TextStyle? tight(TextStyle? s, double size, FontWeight w) => s?.copyWith(
+    fontSize: size,
+    fontWeight: w,
+    letterSpacing: -size * 0.03,
+    height: 1.2,
+  );
+  // 고른 칩은 먹색 바탕에 흰 글자
+  Color onChip(Set<WidgetState> s) =>
+      s.contains(WidgetState.selected) ? Colors.white : _ink;
 
   return base.copyWith(
     scaffoldBackgroundColor: bg,
     textTheme: text.copyWith(
-      headlineMedium: text.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.8,
-      ),
-      titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-      titleSmall: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      displaySmall: tight(text.displaySmall, 46, FontWeight.w600),
+      headlineMedium: tight(text.headlineMedium, 30, FontWeight.w700),
+      titleLarge: tight(text.titleLarge, 22, FontWeight.w700),
+      titleMedium: tight(text.titleMedium, 16, FontWeight.w600),
+      titleSmall: tight(text.titleSmall, 14, FontWeight.w600),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
@@ -59,12 +83,13 @@ ThemeData buildAppTheme(AppStyle style) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: const TextStyle(
-        color: _ink,
-        fontSize: 24,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.5,
-      ),
+      titleSpacing: 4,
+      toolbarHeight: 64,
+      titleTextStyle: tight(
+        const TextStyle(color: _ink),
+        28,
+        FontWeight.w700,
+      )?.apply(fontFamily: text.titleLarge?.fontFamily),
     ),
     cardTheme: CardThemeData(
       color: card,
@@ -74,27 +99,68 @@ ThemeData buildAppTheme(AppStyle style) {
     ),
     drawerTheme: DrawerThemeData(backgroundColor: bg),
     dividerTheme: DividerThemeData(color: muted),
+    // 아래 탭: 알약 표시 없이 아이콘이 채워지는 것으로 지금 화면을 알린다
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: bg,
+      elevation: 0,
+      height: 66,
+      indicatorColor: Colors.transparent,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          size: 25,
+          color: s.contains(WidgetState.selected) ? _ink : scheme.outline,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 11,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w500,
+          color: s.contains(WidgetState.selected)
+              ? _ink
+              : scheme.onSurfaceVariant,
+        ),
+      ),
+    ),
     chipTheme: ChipThemeData(
-      backgroundColor: card,
+      color: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? _ink : card,
+      ),
+      labelStyle: TextStyle(
+        color: WidgetStateColor.resolveWith(onChip),
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
+      checkmarkColor: Colors.white,
+      showCheckmark: false,
       side: BorderSide.none,
       shape: pill,
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       elevation: 0,
+      hoverElevation: 0,
+      focusElevation: 0,
       highlightElevation: 0,
       shape: pill,
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: buttonSize, shape: pill),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(64, 52),
+        shape: pill,
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(shape: pill),
+      style: OutlinedButton.styleFrom(
+        shape: pill,
+        side: BorderSide(color: scheme.outlineVariant, width: 1.5),
+      ),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
         backgroundColor: muted,
-        selectedBackgroundColor: card,
-        foregroundColor: _ink,
+        selectedBackgroundColor: Colors.white,
+        foregroundColor: scheme.onSurfaceVariant,
         selectedForegroundColor: _ink,
         side: BorderSide(color: muted, width: 3),
         shape: pill,

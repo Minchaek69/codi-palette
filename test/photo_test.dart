@@ -2,7 +2,6 @@
 import 'dart:convert';
 
 import 'package:codi_palette/data/pin_repository.dart';
-import 'package:codi_palette/main.dart';
 import 'package:codi_palette/models/item.dart';
 import 'package:codi_palette/widgets/garment.dart';
 import 'package:flutter/material.dart';
@@ -36,6 +35,8 @@ void main() {
           'data': [
             if (found)
               {
+                'description': ' Beige\n knit ',
+                'dominant_color': '#e77b60',
                 'images': {
                   '564x': {'url': pinImage},
                 },
@@ -56,14 +57,105 @@ void main() {
       'https://www.pinterest.co.kr/pin/42',
       ' https://pin.it/abc ',
     ]) {
-      expect(await pins.resolveImage(link), pinImage, reason: link);
+      expect((await pins.resolve(link)).image, pinImage, reason: link);
     }
+  });
+
+  test('핀에서는 설명과 대표 색도 함께 온다', () async {
+    expect(await repo([]).resolve('https://www.pinterest.com/pin/42/'), (
+      image: pinImage,
+      title: 'Beige knit',
+      color: '#E77B60',
+    ));
+  });
+
+  group('상품 페이지', () {
+    const shop = 'https://shop.example.com/goods/7';
+
+    Future<LinkPhoto> open(
+      String head, {
+      String type = 'text/html; charset=utf-8',
+      int status = 200,
+    }) => PinRepository(
+      client: MockClient(
+        (_) async => http.Response.bytes(
+          utf8.encode('<html><head>$head</head></html>'),
+          status,
+          headers: {'content-type': type},
+        ),
+      ),
+    ).resolve(shop);
+
+    test('og:image와 og:title을 읽는다', () async {
+      expect(
+        await open(
+          '<meta property="og:title" content="울 니트 &amp; 머플러&#39;s | 가게">'
+          '<meta property="og:image" content="https://cdn.example.com/a.jpg?w=1&amp;h=2">',
+        ),
+        (
+          image: 'https://cdn.example.com/a.jpg?w=1&h=2',
+          title: "울 니트 & 머플러's",
+          color: '',
+        ),
+      );
+    });
+
+    test('속성 순서 · 작은따옴표 · 상대 주소 · http 주소도 읽는다', () async {
+      for (final (tag, image) in [
+        (
+          "<META content='/img/a.jpg' property='og:image' />",
+          'https://shop.example.com/img/a.jpg',
+        ),
+        (
+          '<meta name="twitter:image" content="//cdn.example.com/b.jpg">',
+          'https://cdn.example.com/b.jpg',
+        ),
+        (
+          '<meta property=og:image content="http://cdn.example.com/c.jpg">',
+          'https://cdn.example.com/c.jpg',
+        ),
+      ]) {
+        expect((await open(tag)).image, image, reason: tag);
+      }
+    });
+
+    test('확장자가 없어도 이미지면 그대로 쓴다', () async {
+      expect((await open('', type: 'image/jpeg')).image, shop);
+    });
+
+    test('사진이 없거나 막힌 페이지는 주소를 저장하지 않고 안내한다', () async {
+      final blocked = PinRepository(
+        client: MockClient((_) async => throw http.ClientException('CORS')),
+      );
+      for (final attempt in [
+        () => open('<title>사진 없음</title>'),
+        () => open(
+          '<meta property="og:image" content="data:image/png;base64,AA">',
+        ),
+        () => open('', status: 403),
+        () => blocked.resolve(shop),
+      ]) {
+        await expectLater(
+          attempt(),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains('이미지 주소 복사'),
+            ),
+          ),
+        );
+      }
+      // 이미지 주소는 요청이 막히는 웹에서도 그대로 쓸 수 있다
+      const direct = 'https://cdn.example.com/a.webp?w=400';
+      expect((await blocked.resolve(direct)).image, direct);
+    });
   });
 
   test('일반 이미지 주소는 요청 없이 그대로 쓴다', () async {
     final calls = <Uri>[];
     const url = 'https://example.com/knit.jpg';
-    expect(await repo(calls).resolveImage(url), url);
+    expect((await repo(calls).resolve(url)).image, url);
     expect(calls, isEmpty);
   });
 
@@ -75,7 +167,7 @@ void main() {
       'https://www.pinterest.com/pin/7/',
     ]) {
       await expectLater(
-        repo([]).resolveImage(link),
+        repo([]).resolve(link),
         throwsFormatException,
         reason: link,
       );
@@ -101,7 +193,7 @@ void main() {
       ),
     );
     final repo = FakeItemRepository(seed: sampleItems);
-    await tester.pumpWidget(AppRoot(repository: repo));
+    await tester.pumpWidget(testApp(items: repo));
     await tester.pumpAndSettle();
     await tester.tap(find.text('베이지 니트'));
     await tester.pumpAndSettle();

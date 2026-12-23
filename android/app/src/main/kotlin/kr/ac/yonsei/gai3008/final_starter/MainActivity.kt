@@ -6,6 +6,8 @@ import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
@@ -24,6 +26,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "codi_palette/photo")
             .setMethodCallHandler { call, result ->
+                if (pending != null) {
+                    result.success(null) // 이미 고르는 중
+                    return@setMethodCallHandler
+                }
                 when (call.method) {
                     "camera" -> open(cameraIntent(), CAMERA, result)
                     "gallery" -> open(
@@ -47,10 +53,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun open(intent: Intent, code: Int, result: MethodChannel.Result) {
-        if (pending != null) {
-            result.success(null)
-            return
-        }
         try {
             @Suppress("DEPRECATION")
             startActivityForResult(intent, code)
@@ -82,6 +84,8 @@ class MainActivity : FlutterActivity() {
             result.success(bitmap?.let { shrink(it) })
         } catch (e: Exception) {
             result.error("failed", "사진을 읽지 못했습니다.", null)
+        } catch (e: OutOfMemoryError) {
+            result.error("failed", "사진이 너무 큽니다.", null)
         }
     }
 
@@ -94,8 +98,10 @@ class MainActivity : FlutterActivity() {
     private fun decode(uri: Uri): Bitmap? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // ImageDecoder는 사진의 회전 정보까지 적용한다
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, _, _ ->
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                // 큰 사진을 통째로 펼치지 않고 읽을 때부터 줄인다
+                decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 800))
             }
         } else {
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
@@ -106,8 +112,14 @@ class MainActivity : FlutterActivity() {
         val small = Bitmap.createScaledBitmap(
             bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true
         )
+        // 투명한 그림은 흰 바탕에 얹는다
+        val flat = Bitmap.createBitmap(small.width, small.height, Bitmap.Config.ARGB_8888)
+        Canvas(flat).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(small, 0f, 0f, null)
+        }
         return ByteArrayOutputStream().use {
-            small.compress(Bitmap.CompressFormat.JPEG, 82, it)
+            flat.compress(Bitmap.CompressFormat.JPEG, 82, it)
             it.toByteArray()
         }
     }

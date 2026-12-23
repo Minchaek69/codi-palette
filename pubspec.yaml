@@ -1,5 +1,5 @@
 name: codi_palette
-description: "코디 팔레트 (Codi Palette) — 옷을 색과 함께 모으고 어울리는 코디를 찾는 앱 · GAI3008 기말"
+description: "내 옷장 (My Closet) — 옷장을 만들고 날씨와 일정에 맞춰 코디를 추천하는 앱 · GAI3008 기말"
 publish_to: 'none' # pub.dev에 올리지 않는 앱
 
 version: 1.0.0+1

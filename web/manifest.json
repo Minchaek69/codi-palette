@@ -1,11 +1,11 @@
 {
-    "name": "코디 팔레트",
-    "short_name": "코디 팔레트",
+    "name": "내 옷장",
+    "short_name": "내 옷장",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "옷을 색과 함께 모으고 어울리는 코디를 찾는 앱 (GAI3008 기말)",
+    "description": "옷장을 만들고 날씨와 일정에 맞춰 코디를 추천하는 앱 (GAI3008 기말)",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

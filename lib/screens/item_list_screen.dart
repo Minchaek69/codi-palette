@@ -1,4 +1,4 @@
-// 화면 1 — 목록: json-server GET → FutureBuilder로 로딩 · 오류 · 빈 · 데이터 4상태
+// 옷장 탭 — 내 옷 목록: json-server GET → FutureBuilder로 로딩 · 오류 · 빈 · 데이터 4상태
 // 데이터는 두 가지 스타일로 본다: 색 띠(색이 주인공) / 옷장(옷 모양이 주인공)
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,15 +8,23 @@ import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
 import '../viewmodels/settings_view_model.dart';
 import '../widgets/app_drawer.dart';
+import '../widgets/app_style.dart';
 import '../widgets/garment.dart';
 import '../widgets/motion.dart';
 import '../widgets/state_views.dart';
 import 'item_detail_screen.dart';
 import 'item_form_screen.dart';
 
-/// StatelessWidget: 이 화면은 상태를 직접 갖지 않는다. 상태는 ItemViewModel(Provider)에 있다.
-class ItemListScreen extends StatelessWidget {
+/// StatefulWidget: 고른 종류(필터)만 이 화면이 갖는다. 옷 목록은 ItemViewModel(Provider)에 있다.
+class ItemListScreen extends StatefulWidget {
   const ItemListScreen({super.key});
+
+  @override
+  State<ItemListScreen> createState() => _ItemListScreenState();
+}
+
+class _ItemListScreenState extends State<ItemListScreen> {
+  String? _category; // null = 전체
 
   @override
   Widget build(BuildContext context) {
@@ -27,12 +35,19 @@ class ItemListScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         // 데모 사이트(서버 없음)에서는 제목에 표시해 json-server 버전과 헷갈리지 않게 한다
-        title: Text(demoMode ? '코디 팔레트 · 데모' : '코디 팔레트'),
+        title: Text(demoMode ? '내 옷장 · 데모' : '내 옷장'),
         actions: [
-          // 팔레트에 담은 색 수 — 상세 화면에서 바꿔도 여기 숫자가 같이 바뀐다 (Provider 공유)
-          Chip(
-            avatar: const Icon(Icons.palette_outlined, size: 18),
-            label: Text('${vm.paletteCount}'),
+          // 코디에 담은 옷 수 — 상세 화면에서 바꿔도 여기 숫자가 같이 바뀐다 (Provider 공유)
+          Semantics(
+            label: '코디에 담은 옷 ${vm.paletteCount}벌',
+            excludeSemantics: true,
+            child: Tooltip(
+              message: '코디에 담은 옷 수',
+              child: Chip(
+                avatar: const Icon(Icons.palette_outlined, size: 18),
+                label: Text('${vm.paletteCount}'),
+              ),
+            ),
           ),
           IconButton(
             tooltip: '새로고침',
@@ -46,7 +61,12 @@ class ItemListScreen extends StatelessWidget {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            padding: EdgeInsets.fromLTRB(
+              sideOf(context),
+              4,
+              sideOf(context),
+              12,
+            ),
             // 스타일 전환 — 화면 전체의 바탕색도 함께 바뀐다
             child: SegmentedButton<AppStyle>(
               expandedInsets: EdgeInsets.zero,
@@ -56,7 +76,8 @@ class ItemListScreen extends StatelessWidget {
                   ButtonSegment(value: s, label: Text(s.label)),
               ],
               selected: {settings.style},
-              onSelectionChanged: (s) => settings.setStyle(s.first),
+              onSelectionChanged: (s) =>
+                  warnIfNotSaved(context, settings.setStyle(s.first)),
             ),
           ),
           Expanded(
@@ -78,29 +99,111 @@ class ItemListScreen extends StatelessWidget {
                 // ③ 빈
                 if (items.isEmpty) return const EmptyView();
                 // ④ 데이터
-                return RefreshIndicator(
-                  onRefresh: () async => vm.load(),
-                  child: settings.style == AppStyle.band
-                      ? _BandList(items)
-                      : _ClosetGrid(items),
+                final shown = _category == null
+                    ? items
+                    : items.where((i) => i.category == _category).toList();
+                return Column(
+                  children: [
+                    _CategoryFilter(
+                      items: items,
+                      selected: _category,
+                      onSelected: (c) => setState(() => _category = c),
+                    ),
+                    Expanded(
+                      child: shown.isEmpty
+                          ? _NoMatch(
+                              onShowAll: () => setState(() => _category = null),
+                            )
+                          : RefreshIndicator(
+                              onRefresh: () async => vm.load(),
+                              child: settings.style == AppStyle.band
+                                  ? _BandList(shown)
+                                  : _ClosetGrid(shown),
+                            ),
+                    ),
+                  ],
                 );
               },
             ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.of(
-          context,
-        ).push(motionRoute(context, const ItemFormScreen())),
-        icon: const Icon(Icons.add),
-        label: const Text('아이템 추가'),
+      // 넓은 창에서도 가운데로 모은 목록의 오른쪽 아래에 붙인다
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(right: sideOf(context) - 16),
+        child: FloatingActionButton.extended(
+          heroTag: 'fab-closet',
+          onPressed: () => Navigator.of(
+            context,
+          ).push(motionRoute(context, const ItemFormScreen())),
+          icon: const Icon(Icons.add),
+          label: const Text('옷 추가'),
+        ),
       ),
     );
   }
 }
 
-const _listPadding = EdgeInsets.fromLTRB(16, 0, 16, 96);
+/// 종류 고르기 — 전체 · 상의 · 하의 … 에 몇 벌 있는지 함께 보여 준다
+class _CategoryFilter extends StatelessWidget {
+  const _CategoryFilter({
+    required this.items,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<Item> items;
+  final String? selected;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: EdgeInsets.fromLTRB(sideOf(context), 0, sideOf(context), 8),
+    child: Row(
+      spacing: 8,
+      children: [
+        for (final c in [null, ...itemCategories])
+          ChoiceChip(
+            showCheckmark: false,
+            label: Text(
+              c == null
+                  ? '전체 ${items.length}'
+                  : '$c ${items.where((i) => i.category == c).length}',
+            ),
+            selected: selected == c,
+            onSelected: (_) => onSelected(c),
+          ),
+      ],
+    ),
+  );
+}
+
+/// 옷장은 비지 않았지만 고른 종류의 옷이 없을 때
+class _NoMatch extends StatelessWidget {
+  const _NoMatch({required this.onShowAll});
+
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
+      child: Column(
+        children: [
+          const Icon(Icons.filter_list_off, size: 48),
+          const SizedBox(height: 12),
+          const Text('이 종류의 옷은 아직 없어요.'),
+          const SizedBox(height: 8),
+          TextButton(onPressed: onShowAll, child: const Text('전체 보기')),
+        ],
+      ),
+    ),
+  );
+}
+
+EdgeInsets _listPadding(BuildContext context) =>
+    EdgeInsets.fromLTRB(sideOf(context), 0, sideOf(context), 96);
 
 void _openDetail(BuildContext context, Item item) => Navigator.of(
   context,
@@ -126,7 +229,7 @@ class _HeartButton extends StatelessWidget {
   }
 }
 
-/// 스타일 1 — 색 띠: 옷 색을 끊김 없는 넓은 띠로 쌓는다
+/// 스타일 1 — 색 띠: 옷 색을 넓은 띠로 쌓는다
 class _BandList extends StatelessWidget {
   const _BandList(this.items);
 
@@ -134,26 +237,22 @@ class _BandList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const r = Radius.circular(28);
-    return ListView.builder(
-      padding: _listPadding,
+    return ListView.separated(
+      // 저장 · 삭제 뒤 목록을 다시 읽어도 보던 자리로 돌아온다
+      key: const PageStorageKey('closet-band'),
+      padding: _listPadding(context),
       itemCount: items.length,
-      itemBuilder: (context, i) => _Band(
-        items[i],
-        radius: BorderRadius.vertical(
-          top: i == 0 ? r : Radius.zero,
-          bottom: i == items.length - 1 ? r : Radius.zero,
-        ),
-      ),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, i) => _Band(items[i]),
     );
   }
 }
 
 class _Band extends StatelessWidget {
-  const _Band(this.item, {required this.radius});
+  const _Band(this.item);
 
   final Item item;
-  final BorderRadius radius;
+  static final radius = BorderRadius.circular(24);
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +264,7 @@ class _Band extends StatelessWidget {
           ? Duration.zero
           : const Duration(milliseconds: 250),
       curve: Curves.easeOut,
-      height: inPalette ? 116 : 74,
+      height: inPalette ? 120 : 80,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -176,6 +275,7 @@ class _Band extends StatelessWidget {
               decoration: BoxDecoration(
                 color: item.swatch,
                 borderRadius: radius,
+                border: swatchBorder,
               ),
             ),
           ),
@@ -236,7 +336,8 @@ class _ClosetGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return GridView.builder(
-      padding: _listPadding,
+      key: const PageStorageKey('closet-grid'),
+      padding: _listPadding(context),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 240,
         mainAxisExtent: 196,

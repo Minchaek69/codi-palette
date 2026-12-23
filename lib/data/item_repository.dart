@@ -1,6 +1,7 @@
 // Repository — 서버와 이야기하는 곳은 여기뿐이다. 화면은 이 파일을 모른다.
 // 테스트에서는 FakeItemRepository(test/fakes.dart)로 바꿔 끼운다. → 서버 없이 테스트
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
@@ -12,11 +13,44 @@ abstract class ItemRepository {
   Future<List<Item>> fetchAll();
   Future<Item> create(Item draft);
   Future<Item> update(Item card);
+  Future<void> delete(String id);
+}
+
+/// 서버가 거절한 까닭. 오류 화면에 이 문장이 그대로 보인다.
+class ServerException implements Exception {
+  const ServerException(this.statusCode, [this.message = '']);
+
+  final int statusCode;
+  final String message;
+
+  @override
+  String toString() =>
+      message.isEmpty ? '서버가 요청을 받지 못했어요 (HTTP $statusCode)' : message;
+}
+
+/// 응답 확인 → JSON. 일정 · 영감 사진 Repository도 같이 쓴다.
+Object? decodeResponse(http.Response res) {
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    final name = res.request?.url.pathSegments.lastOrNull;
+    if (res.statusCode != 404) throw ServerException(res.statusCode);
+    // 옛 db.json에는 plans · looks · profile 칸이 없어 그 주소부터 404가 난다
+    throw ServerException(
+      404,
+      const {'items', 'plans', 'looks', 'profile'}.contains(name)
+          ? '서버의 db.json에 $name 칸이 없어요. server 폴더에서 npm run reset을 실행하세요. '
+                '(저장한 내용은 처음 데이터로 돌아가요)'
+          : '이미 지워진 항목이에요. 목록을 새로 고쳐 주세요.',
+    );
+  }
+  // 한글이 깨지지 않도록 bytes를 UTF-8로 직접 디코딩
+  return jsonDecode(utf8.decode(res.bodyBytes));
 }
 
 /// json-server(GET · POST · PATCH)를 쓰는 실제 구현
 class HttpItemRepository implements ItemRepository {
-  final _client = http.Client();
+  HttpItemRepository({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
   static const _timeout = Duration(seconds: 5);
   static const _json = {'Content-Type': 'application/json; charset=utf-8'};
 
@@ -26,9 +60,7 @@ class HttpItemRepository implements ItemRepository {
   @override
   Future<List<Item>> fetchAll() async {
     final res = await _client.get(_uri('items')).timeout(_timeout);
-    _check(res);
-    // 한글이 깨지지 않도록 bytes를 UTF-8로 직접 디코딩
-    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    final decoded = decodeResponse(res);
     if (decoded is! List) throw const FormatException('배열이 아닙니다');
     // 형식이 틀린 항목(null)은 빼고 목록을 만든다
     final cards = <Item>[];
@@ -39,11 +71,22 @@ class HttpItemRepository implements ItemRepository {
     return cards;
   }
 
-  /// POST /items — 새 항목 쓰기 (json-server가 id를 붙여 돌려준다)
+  static int _lastId = 0;
+
+  /// 한 번 쓴 id는 다시 쓰지 않는다. json-server에 맡기면 지운 옷의 id를 새 옷이 물려받아,
+  /// 일정에 정해 둔 코디가 다른 옷으로 바뀐다. (지금 시각 ms — 겹치면 1씩 늘린다)
+  static int _newId() =>
+      _lastId = math.max(DateTime.now().millisecondsSinceEpoch, _lastId + 1);
+
+  /// POST /items — 새 항목 쓰기
   @override
   Future<Item> create(Item draft) async {
     final res = await _client
-        .post(_uri('items'), headers: _json, body: jsonEncode(draft.toJson()))
+        .post(
+          _uri('items'),
+          headers: _json,
+          body: jsonEncode({...draft.toJson(), 'id': _newId()}),
+        )
         .timeout(_timeout);
     return _parseOne(res);
   }
@@ -61,16 +104,15 @@ class HttpItemRepository implements ItemRepository {
     return _parseOne(res);
   }
 
-  Item _parseOne(http.Response res) {
-    _check(res);
-    final card = Item.fromJson(jsonDecode(utf8.decode(res.bodyBytes)));
-    if (card == null) throw const FormatException('응답 형식이 다릅니다');
-    return card;
+  /// DELETE /items/{id} — 옷장에서 빼기
+  @override
+  Future<void> delete(String id) async {
+    decodeResponse(await _client.delete(_uri('items/$id')).timeout(_timeout));
   }
 
-  void _check(http.Response res) {
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw http.ClientException('HTTP ${res.statusCode}', res.request?.url);
-    }
+  Item _parseOne(http.Response res) {
+    final card = Item.fromJson(decodeResponse(res));
+    if (card == null) throw const FormatException('응답 형식이 다릅니다');
+    return card;
   }
 }

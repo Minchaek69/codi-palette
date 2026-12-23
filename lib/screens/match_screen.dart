@@ -1,13 +1,13 @@
-// 화면 5 — 색 매칭: 목표 색을 정하면, 내 아이템 중 가장 가까운 색 N개를 거리로 찾아 준다.
+// 색 매칭 — 목표 색을 정하면, 내 옷 중 가장 가까운 색 N개를 거리로 찾아 준다.
 // 외부 패키지 없이 순수 Dart 계산(lib/widgets/color_match.dart). 같은 ItemViewModel의 목록을 쓴다.
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../models/item.dart';
-import '../viewmodels/item_view_model.dart';
+import '../widgets/app_style.dart';
 import '../widgets/color_match.dart';
 import '../widgets/garment.dart';
 import '../widgets/motion.dart';
+import '../widgets/state_views.dart';
 import 'item_detail_screen.dart';
 
 /// StatefulWidget: 목표 색(R·G·B)과 개수(N)가 이 화면 안에서 바뀐다.
@@ -41,116 +41,110 @@ class _MatchScreenState extends State<MatchScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final vm = context.watch<ItemViewModel>();
-    final catalog = vm.lastLoaded;
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('색 매칭 · 코디')),
+    body: ItemsLoader(builder: (catalog) => _body(context, catalog)),
+  );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('색 매칭 · 코디')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // 모드 전환: 비슷한 색 / 어울리는 색
-          Center(
-            child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('비슷한 색')),
-                ButtonSegment(value: 1, label: Text('어울리는 색')),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (s) => setState(() => _mode = s.first),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // 목표 색 미리보기
-          Row(
-            children: [
-              Container(
-                width: 104,
-                height: 104,
-                decoration: BoxDecoration(
-                  color: _target,
-                  borderRadius: BorderRadius.circular(28),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '목표 색',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(_hex),
-                    const Text('아래 슬라이더로 색을 맞추거나, 목록의 아이템을 기준으로 가져오세요.'),
-                  ],
-                ),
-              ),
+  Widget _body(BuildContext context, List<Item> catalog) {
+    return ListView(
+      padding: EdgeInsets.symmetric(horizontal: sideOf(context), vertical: 16),
+      children: [
+        // 모드 전환: 비슷한 색 / 어울리는 색
+        Center(
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('비슷한 색')),
+              ButtonSegment(value: 1, label: Text('어울리는 색')),
             ],
+            selected: {_mode},
+            onSelectionChanged: (s) => setState(() => _mode = s.first),
           ),
-          const SizedBox(height: 12),
-          _channel('R', _r, (v) => setState(() => _r = v)),
-          _channel('G', _g, (v) => setState(() => _g = v)),
-          _channel('B', _b, (v) => setState(() => _b = v)),
-          const SizedBox(height: 8),
-          if (_mode == 0)
-            Row(
-              children: [
-                const Text('개수(N): '),
-                Expanded(
-                  child: Slider(
-                    value: _topN.toDouble(),
-                    min: 1,
-                    max: 8,
-                    divisions: 7,
-                    label: '$_topN',
-                    onChanged: (v) => setState(() => _topN = v.round()),
-                  ),
-                ),
-                Text('$_topN'),
-              ],
+        ),
+        const SizedBox(height: 12),
+        // 목표 색 미리보기
+        Row(
+          children: [
+            Container(
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(
+                color: _target,
+                borderRadius: BorderRadius.circular(28),
+                border: swatchBorder,
+              ),
             ),
-          const Divider(height: 24),
-          if (catalog.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: Text('먼저 목록을 불러와야 매칭할 색이 생깁니다.')),
-            )
-          else ...[
-            if (_mode == 0)
-              ..._similarSection(context, catalog)
-            else
-              ..._coordinatedSection(context, catalog),
-            const SizedBox(height: 16),
-            Text(
-              '목록의 아이템을 기준으로',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final c in catalog)
-                  ActionChip(
-                    avatar: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: c.swatch,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.black12),
-                      ),
-                    ),
-                    label: Text(c.name),
-                    onPressed: () => _useColor(c),
-                  ),
-              ],
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('목표 색', style: Theme.of(context).textTheme.titleMedium),
+                  Text(_hex),
+                  const Text('아래 슬라이더로 색을 맞추거나, 내 옷을 기준으로 가져오세요.'),
+                ],
+              ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        _channel('R', _r, (v) => setState(() => _r = v)),
+        _channel('G', _g, (v) => setState(() => _g = v)),
+        _channel('B', _b, (v) => setState(() => _b = v)),
+        const SizedBox(height: 8),
+        if (_mode == 0)
+          Row(
+            children: [
+              const Text('개수(N): '),
+              Expanded(
+                child: Slider(
+                  value: _topN.toDouble(),
+                  min: 1,
+                  max: 8,
+                  divisions: 7,
+                  label: '$_topN',
+                  onChanged: (v) => setState(() => _topN = v.round()),
+                ),
+              ),
+              Text('$_topN'),
+            ],
+          ),
+        const Divider(height: 24),
+        if (catalog.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('옷장에 옷을 추가하면 비슷한 색을 찾아 드려요.')),
+          )
+        else ...[
+          if (_mode == 0)
+            ..._similarSection(context, catalog)
+          else
+            ..._coordinatedSection(context, catalog),
+          const SizedBox(height: 16),
+          Text('내 옷을 기준으로', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in catalog)
+                ActionChip(
+                  avatar: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: c.swatch,
+                      shape: BoxShape.circle,
+                      border: swatchBorder,
+                    ),
+                  ),
+                  label: Text(c.name),
+                  onPressed: () => _useColor(c),
+                ),
+            ],
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -182,7 +176,7 @@ class _MatchScreenState extends State<MatchScreen> {
     ];
   }
 
-  // 어울리는 색(배색): 보색·유사색을 색상환에서 뽑고 내 아이템에서 가장 가까운 색으로 매칭
+  // 어울리는 색(배색): 보색·유사색을 색상환에서 뽑고 내 옷장에서 가장 가까운 색으로 매칭
   List<Widget> _coordinatedSection(BuildContext context, List<Item> catalog) {
     final harmonies = coordinatedColors(_target, catalog);
     final picked = harmonies
@@ -193,7 +187,7 @@ class _MatchScreenState extends State<MatchScreen> {
       Text('어울리는 배색', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 4),
       Text(
-        '목표 색을 바탕으로, 색상환의 보색·유사색을 내 아이템에서 찾아 묶었습니다.',
+        '목표 색을 바탕으로, 색상환의 보색·유사색을 내 옷에서 찾아 묶었습니다.',
         style: Theme.of(context).textTheme.bodySmall,
       ),
       const SizedBox(height: 12),

@@ -1,5 +1,5 @@
 // 데이터 모양 — server/db.json의 "items" 한 항목.
-// 옷 아이템 하나: 아이템명 · 종류 · 품번 · 색상코드(hex) · 메모.
+// 옷 한 벌: 이름 · 종류 · 색 · 두께 · 분위기 · 사진. 추천(lib/logic/)이 두께와 분위기를 읽는다.
 // 내 앱으로 바꾼 곳: 템플릿의 Place(장소) → Item(옷 아이템)로, 코디 색 중심으로 필드를 바꿨다.
 import 'dart:ui' show Color;
 
@@ -12,24 +12,28 @@ class Item {
     this.hex = '#CCCCCC',
     this.note = '',
     this.image = '',
+    this.warmth = 2,
+    this.look = '단정',
+    this.owned = true,
   });
 
   /// json-server 0.17은 숫자 id, 1.x는 문자 id를 만든다 → 둘 다 받도록 문자열로 보관
   final String id;
-  final String name; // 아이템명 (예: 베이지 니트)
-  final String category; // 종류 (상의 · 하의 · 아우터 · 신발 · 포인트)
+  final String name; // 이름 (예: 베이지 니트)
+  final String category; // 종류 (itemCategories 중 하나)
   final String code; // 품번/브랜드 (예: KNT-204)
   final String hex; // 색상코드 (#RRGGBB)
   final String note; // 메모 (코디 메모)
   final String image; // 사진: https 주소 또는 data:image/… (없으면 '')
+  final int warmth; // 두께 1 얇음 · 2 보통 · 3 두꺼움
+  final String look; // 분위기 (itemLooks 중 하나)
+  final bool owned; // true = 내 옷장, false = 살까 고민 중인 후보
 
   /// "#RRGGBB" → Color. 형식이 틀리면 회색을 돌려준다(앱을 멈추지 않게).
   Color get swatch {
     final h = hex.replaceAll('#', '').trim();
-    if (h.length != 6) return const Color(0xFFCCCCCC);
-    final v = int.tryParse(h, radix: 16);
-    if (v == null) return const Color(0xFFCCCCCC);
-    return Color(0xFF000000 | v);
+    final ok = RegExp(r'^[0-9A-Fa-f]{6}$').hasMatch(h);
+    return Color(ok ? 0xFF000000 | int.parse(h, radix: 16) : 0xFFCCCCCC);
   }
 
   /// 서버 JSON(Map) → Item. 형식이 틀린 항목은 null을 돌려준다.
@@ -46,6 +50,8 @@ class Item {
     final hex = json['hex'];
     final note = json['note'];
     final image = json['image'];
+    final warmth = json['warmth'];
+    final look = json['look'];
     return Item(
       id: '$id',
       name: name,
@@ -54,6 +60,9 @@ class Item {
       hex: hex is String ? hex : '#CCCCCC',
       note: note is String ? note : '',
       image: image is String ? image : '',
+      warmth: warmth is num ? warmth.round().clamp(1, 3) : 2,
+      look: itemLooks.contains(look) ? look as String : '단정',
+      owned: json['owned'] != false,
     );
   }
 
@@ -65,28 +74,44 @@ class Item {
     'hex': hex,
     'note': note,
     'image': image,
+    'warmth': warmth,
+    'look': look,
+    'owned': owned,
   };
 
   /// 불변 객체 — 바꿀 때는 복사본을 만든다 (14주 copyWith)
   Item copyWith({
+    String? id,
     String? name,
     String? category,
     String? code,
     String? hex,
     String? note,
     String? image,
+    int? warmth,
+    String? look,
+    bool? owned,
   }) {
     return Item(
-      id: id,
+      id: id ?? this.id,
       name: name ?? this.name,
       category: category ?? this.category,
       code: code ?? this.code,
       hex: hex ?? this.hex,
       note: note ?? this.note,
       image: image ?? this.image,
+      warmth: warmth ?? this.warmth,
+      look: look ?? this.look,
+      owned: owned ?? this.owned,
     );
   }
 }
 
 /// 종류 목록 (폼의 드롭다운 · 목록 아이콘에서 같이 쓴다)
-const itemCategories = ['상의', '하의', '아우터', '신발', '포인트'];
+const itemCategories = ['상의', '하의', '원피스', '아우터', '신발', '포인트'];
+
+/// 두께 이름 — warmth 1 · 2 · 3
+const warmthLabels = {1: '얇음', 2: '보통', 3: '두꺼움'};
+
+/// 분위기 — 일정 종류(planTypes)와 짝을 맞춘다
+const itemLooks = ['캐주얼', '단정', '포멀', '운동'];

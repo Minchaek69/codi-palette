@@ -18,18 +18,18 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="옷을 색과 함께 모으고 어울리는 코디를 찾는 앱 (GAI3008 기말)">
+  <meta name="description" content="옷장을 만들고 날씨와 일정에 맞춰 코디를 추천하는 앱 (GAI3008 기말)">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="코디 팔레트">
+  <meta name="apple-mobile-web-app-title" content="내 옷장">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>코디 팔레트</title>
+  <title>내 옷장</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -48,7 +48,10 @@
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(bitmap.width * scale);
           canvas.height = Math.round(bitmap.height * scale);
-          canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          const g = canvas.getContext('2d');
+          g.fillStyle = '#fff'; // JPEG에는 투명이 없어, 안 칠하면 투명한 곳이 검게 나온다
+          g.fillRect(0, 0, canvas.width, canvas.height);
+          g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
           resolve(canvas.toDataURL('image/jpeg', 0.82));
         } catch (e) {
           reject(e);

@@ -1,41 +1,66 @@
 // 앱 시작점 — Provider로 상태를 앱 맨 위에 한 번 올려 두고, 화면들이 같이 쓴다.
 //
-// 화면 5개 (요구: 5개 이어짐, 3개 이상 실제 동작 → 5개 모두 동작)
-//   1 목록    ItemListScreen   — GET + FutureBuilder 4상태            (동작)
-//   2 상세    ItemDetailScreen — Provider 공유 팔레트 + Hero 색견본   (동작)
-//   3 폼      ItemFormScreen   — Form 검증 + POST/PATCH              (동작)
-//   4 팔레트  PaletteScreen     — 담은 색을 띠로 (Provider 공유)        (동작)
-//   5 매칭    MatchScreen       — 목표 색과 가까운 색 N개 찾기          (동작)
-//   6 종류  ClosetScreen      — 종류별 개수 통계                    (동작)
+// 아래 탭 5개 (HomeShell)
+//   오늘   TodayScreen     — 날씨 + 일정 → 오늘 코디 추천
+//   옷장   ItemListScreen  — GET + FutureBuilder 4상태 → 상세 → 추가/수정 폼
+//   영감   InspireScreen   — 윗옷 · 아래옷 · 신발 블록을 손으로 또는 무작위로 맞추기
+//   일정   PlanScreen      — 기온이 보이는 달력 → 일정 폼
+//   쇼핑   ShopScreen      — 사기 전에 내 옷장과 맞춰 보기
+// 메뉴(☰)에서: 내 코디 · 색 매칭 · 종류 통계
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'config.dart';
 import 'data/item_repository.dart';
+import 'data/look_repository.dart';
 import 'data/memory_item_repository.dart';
-import 'screens/item_list_screen.dart';
-import 'screens/match_screen.dart';
-import 'screens/palette_screen.dart';
-import 'screens/closet_screen.dart';
+import 'data/plan_repository.dart';
+import 'data/profile_repository.dart';
+import 'data/weather_repository.dart';
+import 'screens/home_shell.dart';
 import 'viewmodels/item_view_model.dart';
+import 'viewmodels/look_view_model.dart';
+import 'viewmodels/plan_view_model.dart';
 import 'viewmodels/settings_view_model.dart';
+import 'viewmodels/weather_view_model.dart';
 import 'widgets/app_style.dart';
 
 void main() {
   // 기본은 json-server. 데모 사이트(--dart-define=DEMO=true)만 메모리 목록을 쓴다.
   // 화면 코드는 어느 쪽인지 모른다 — Repository를 바꿔 끼우기만 하면 된다.
-  final ItemRepository repository = demoMode
-      ? MemoryItemRepository()
-      : HttpItemRepository();
-  runApp(AppRoot(repository: repository));
+  runApp(
+    AppRoot(
+      repository: demoMode ? MemoryItemRepository() : HttpItemRepository(),
+      plans: demoMode ? MemoryPlanRepository() : HttpPlanRepository(),
+      looks: demoMode ? MemoryLookRepository() : HttpLookRepository(),
+      profile: demoMode ? MemoryProfileRepository() : HttpProfileRepository(),
+      weather: OpenMeteoRepository(),
+    ),
+  );
 }
 
-/// Provider를 앱 위에 올린다. 테스트에서는 repository에 가짜를 넣는다.
+/// Provider를 앱 위에 올린다. 테스트에서는 가짜 Repository를 넣는다(test/fakes.dart의 testApp).
 class AppRoot extends StatelessWidget {
-  const AppRoot({super.key, required this.repository, this.demoState});
+  const AppRoot({
+    super.key,
+    required this.repository,
+    required this.plans,
+    required this.looks,
+    required this.profile,
+    required this.weather,
+    this.demoState,
+    this.now,
+    this.initialTab = 0,
+  });
 
   final ItemRepository repository;
+  final PlanRepository plans;
+  final LookRepository looks;
+  final ProfileRepository profile;
+  final WeatherRepository weather;
   final DemoState? demoState;
+  final DateTime Function()? now; // 테스트에서 오늘을 고정할 때
+  final int initialTab;
 
   @override
   Widget build(BuildContext context) {
@@ -44,38 +69,31 @@ class AppRoot extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => ItemViewModel(repository, demoState: demoState),
         ),
-        ChangeNotifierProvider(create: (_) => SettingsViewModel()),
+        ChangeNotifierProvider(create: (_) => PlanViewModel(plans, now: now)),
+        ChangeNotifierProvider(create: (_) => LookViewModel(looks)),
+        ChangeNotifierProvider(
+          create: (_) => WeatherViewModel(weather, now: now),
+        ),
+        ChangeNotifierProvider(create: (_) => SettingsViewModel(profile)),
+        ChangeNotifierProvider(create: (_) => HomeTab(initialTab)),
       ],
-      child: const CodiPaletteApp(),
+      child: const MyClosetApp(),
     );
   }
 }
 
-class AppRoutes {
-  static const home = '/';
-  static const palette = '/palette';
-  static const match = '/match';
-  static const category = '/category';
-}
-
-class CodiPaletteApp extends StatelessWidget {
-  const CodiPaletteApp({super.key});
+class MyClosetApp extends StatelessWidget {
+  const MyClosetApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '코디 팔레트',
+      title: '내 옷장',
       debugShowCheckedModeBanner: false,
-      // 스타일(색 띠 · 옷장)에 따라 저채도 테마가 바뀐다
+      // 스타일(색 띠 · 옷 그림)에 따라 저채도 테마가 바뀐다
       theme: buildAppTheme(context.watch<SettingsViewModel>().style),
-      initialRoute: AppRoutes.home,
-      // 상세·폼은 데이터(Item)를 넘기고 Hero를 쓰므로 Navigator.push(motionRoute)로 연다.
-      routes: {
-        AppRoutes.home: (_) => const ItemListScreen(),
-        AppRoutes.palette: (_) => const PaletteScreen(),
-        AppRoutes.match: (_) => const MatchScreen(),
-        AppRoutes.category: (_) => const ClosetScreen(),
-      },
+      // 다른 화면은 모두 Navigator.push(motionRoute)로 연다 → '움직임 줄이기'가 똑같이 적용된다.
+      home: const HomeShell(),
     );
   }
 }

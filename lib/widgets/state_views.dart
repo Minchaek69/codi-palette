@@ -1,5 +1,9 @@
 // 4상태 중 로딩 · 오류 · 빈 화면 조각 (중간고사 예제와 같은 이름)
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/item.dart';
+import '../viewmodels/item_view_model.dart';
 
 /// 로딩 상태 (닐슨 #1 시스템 상태의 가시성)
 class LoadingView extends StatelessWidget {
@@ -67,9 +71,33 @@ class ErrorView extends StatelessWidget {
   }
 }
 
+/// 옷장을 읽는 화면(내 코디 · 색 매칭 · 종류 통계)의 로딩 · 오류. 다 읽으면 [builder]를 그린다
+class ItemsLoader extends StatelessWidget {
+  const ItemsLoader({super.key, required this.builder});
+
+  final Widget Function(List<Item> items) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<ItemViewModel>();
+    return FutureBuilder<List<Item>>(
+      future: vm.itemsFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const LoadingView();
+        }
+        if (snapshot.hasError) {
+          return ErrorView(message: '${snapshot.error}', onRetry: vm.load);
+        }
+        return builder(snapshot.data ?? const []);
+      },
+    );
+  }
+}
+
 /// 빈 상태: 비었다는 사실 + 다음 행동 안내
 class EmptyView extends StatelessWidget {
-  const EmptyView({super.key, this.message = '아직 저장한 아이템이 없습니다.'});
+  const EmptyView({super.key, this.message = '아직 옷장에 옷이 없어요.'});
 
   final String message;
 
@@ -85,10 +113,19 @@ class EmptyView extends StatelessWidget {
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 4),
-            const Text('오른쪽 아래 + 버튼으로 첫 아이템을 추가해 보세요.'),
+            const Text('오른쪽 아래 + 버튼으로 첫 옷을 추가해 보세요.'),
           ],
         ),
       ),
     );
   }
+}
+
+/// 설정을 서버에 저장하지 못했으면 알려 준다 (화면에는 이미 적용됐다)
+Future<void> warnIfNotSaved(BuildContext context, Future<bool> saving) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (await saving) return;
+  messenger.showSnackBar(
+    const SnackBar(content: Text('서버에 저장하지 못했어요. 이번에만 적용돼요.')),
+  );
 }
