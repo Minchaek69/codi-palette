@@ -9,8 +9,36 @@ import 'app_style.dart';
 import 'garment.dart';
 import 'motion.dart';
 
-/// 스티커가 붙는 자리: 왼쪽 · 위 · 너비 · 높이(상자에 대한 비율), 기울기(도)
-typedef _Spot = (double x, double y, double w, double h, double tilt);
+/// 스티커가 붙는 자리: 왼쪽 · 위 · 너비 · 높이(상자에 대한 비율), 기울기(도), 붙일 쪽
+typedef _Spot = (
+  double x,
+  double y,
+  double w,
+  double h,
+  double tilt,
+  Alignment side,
+);
+
+final _longOuter = RegExp('코트|롱');
+final _shortBottom = RegExp('미니|반바지|쇼츠|버뮤다|지퍼|버튼|체크 치마');
+final _skirt = RegExp('치마|스커트');
+final _boots = RegExp('부츠|워커');
+
+/// 사람이 입었을 때의 길이 (긴 바지 = 1). 신발이 치마보다 커 보이지 않게 이 비율로 놓는다
+double bodyScale(Item i) => switch (i.category) {
+  '아우터' => _longOuter.hasMatch(i.name) ? 1 : 0.84,
+  '상의' => i.name.contains('크롭') ? 0.62 : 0.74,
+  '하의' =>
+    _shortBottom.hasMatch(i.name)
+        ? 0.54
+        : _skirt.hasMatch(i.name) && !i.name.contains('롱')
+        ? 0.6
+        : 1,
+  '원피스' => 1,
+  '신발' =>
+    i.name.contains('롱부츠') ? 0.62 : (_boots.hasMatch(i.name) ? 0.46 : 0.4),
+  _ => 0.42,
+};
 
 class OutfitCollage extends StatelessWidget {
   const OutfitCollage(
@@ -24,30 +52,11 @@ class OutfitCollage extends StatelessWidget {
   final double aspectRatio;
   final ValueChanged<Item>? onTap; // 없으면 옷 상세를 연다
 
-  // 겉옷이 있을 때 / 없을 때의 자리
-  static const _withOuter = {
-    '아우터': (0.00, 0.05, 0.62, 0.64, -6.0),
-    '상의': (0.45, 0.00, 0.55, 0.45, 6.0),
-    '원피스': (0.46, 0.03, 0.52, 0.84, 5.0),
-    '하의': (0.47, 0.32, 0.51, 0.67, 3.0),
-    '신발': (0.02, 0.59, 0.52, 0.38, -7.0),
-  };
-  static const _noOuter = {
-    '상의': (0.02, 0.02, 0.66, 0.54, -5.0),
-    '원피스': (0.24, 0.00, 0.62, 0.95, -3.0),
-    '하의': (0.44, 0.24, 0.56, 0.75, 4.0),
-    '신발': (0.02, 0.57, 0.52, 0.39, -8.0),
-  };
-  static const _points = [
-    (0.35, 0.55, 0.27, 0.29, 9.0),
-    (0.72, 0.70, 0.26, 0.28, -10.0),
-    (0.70, 0.00, 0.26, 0.26, 12.0),
-  ];
   static const _order = ['하의', '원피스', '아우터', '상의', '신발', '포인트'];
 
   @override
   Widget build(BuildContext context) {
-    final spots = items.any((i) => i.category == '아우터') ? _withOuter : _noOuter;
+    final spots = _spotsFor(items);
     var point = 0;
     _Spot spotOf(Item i) =>
         spots[i.category] ?? _points[point++ % _points.length];
@@ -61,7 +70,7 @@ class OutfitCollage extends StatelessWidget {
           return Stack(
             clipBehavior: Clip.none,
             children: [
-              for (final (i, (x, y, sw, sh, tilt)) in [
+              for (final (i, (x, y, sw, sh, tilt, side)) in [
                 for (final i in sorted) (i, spotOf(i)),
               ])
                 Positioned(
@@ -74,6 +83,7 @@ class OutfitCollage extends StatelessWidget {
                     child: Semantics(
                       button: true,
                       label: '${i.category} ${i.name}',
+                      onTapHint: onTap == null ? null : '바꾸기',
                       excludeSemantics: true,
                       child: GestureDetector(
                         onTap: () => onTap == null
@@ -81,7 +91,7 @@ class OutfitCollage extends StatelessWidget {
                                 motionRoute(context, ItemDetailScreen(card: i)),
                               )
                             : onTap!(i),
-                        child: ItemPicture(i),
+                        child: ItemPicture(i, alignment: side),
                       ),
                     ),
                   ),
@@ -92,6 +102,57 @@ class OutfitCollage extends StatelessWidget {
       ),
     );
   }
+}
+
+const _points = <_Spot>[
+  (0.33, 0.60, 0.20, 0.22, 9, Alignment.center),
+  (0.02, 0.60, 0.22, 0.22, -10, Alignment.center),
+  (0.80, 0.00, 0.20, 0.20, 12, Alignment.center),
+];
+
+/// 옷마다의 자리 — 겉옷은 왼쪽에 걸고, 오른쪽에는 윗옷 · 아래옷 · 신발을 몸에 입은 순서로 잇는다.
+/// 긴 바지면 신발은 밑단 옆에, 짧은 치마나 반바지면 그 아래에 둔다
+Map<String, _Spot> _spotsFor(List<Item> items) {
+  Item? of(String c) => items.where((i) => i.category == c).firstOrNull;
+  final outer = of('아우터'), bottom = of('하의'), shoes = of('신발');
+  final dress = of('원피스') != null;
+  final mid = outer == null ? 0.56 : 0.73; // 몸의 가운데 선
+  const waist = 0.42;
+  final long = !dress && (bottom == null || bodyScale(bottom) == 1);
+  final leg = bottom == null ? 0.62 : bodyScale(bottom) * 0.6;
+  final foot = shoes == null ? 0.2 : bodyScale(shoes) * 0.56;
+  const tuck = 0.085; // 윗옷 밑단이 허리를 덮는 만큼
+  final hem = dress ? 0.75 : waist - tuck + leg * 0.92;
+  return {
+    '아우터': (
+      0,
+      long ? 0.09 : 0.13, // 위쪽 이름표에 가리지 않게
+      0.52,
+      outer == null ? 0 : bodyScale(outer) * 0.72,
+      -6,
+      Alignment.topCenter,
+    ),
+    '상의': (mid - 0.27, 0, 0.54, waist, 6, Alignment.bottomCenter),
+    '원피스': (mid - 0.25, 0.01, 0.50, 0.74, 5, Alignment.topCenter),
+    '하의': (mid - 0.24, waist - tuck, 0.48, leg, 3, Alignment.topCenter),
+    '신발': long
+        ? (
+            outer == null ? 0.02 : 0.10,
+            0.99 - foot,
+            foot + 0.11,
+            foot,
+            -7,
+            Alignment.bottomCenter,
+          )
+        : (
+            mid - foot / 2 - 0.02,
+            hem + 0.03,
+            foot + 0.04,
+            foot,
+            -7,
+            Alignment.topCenter,
+          ),
+  };
 }
 
 /// 이 안에서만 [Tilted]가 기운다. 옷을 고르는 화면은 반듯하게, 일기장은 손으로 붙인 듯하게 보인다

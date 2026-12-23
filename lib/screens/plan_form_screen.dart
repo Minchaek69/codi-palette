@@ -98,6 +98,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
   );
   late String _time = widget.initial?.time ?? ''; // ''이면 하루 종일
   late String _dress = widget.initial?.dress ?? ''; // ''이면 드레스코드 없음
+  late String _mood = widget.initial?.mood ?? ''; // ''이면 종류를 따른다
   // 목록에 없는 도시 이름이면 기본 도시로 본다 (드롭다운이 멈추지 않게)
   late String _city = cities.any((c) => c.name == widget.initial?.city)
       ? widget.initial!.city
@@ -138,6 +139,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
         (dayKey(p.date) != dayKey(_date) ||
             p.type != _type ||
             p.dress != _dress ||
+            p.look != lookFor(_type, _mood) ||
             settings.cityOf(p.city).name != settings.cityOf(_city).name);
   }
 
@@ -265,6 +267,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
       nights: widget.initial?.nights ?? 1,
       packed: widget.initial?.packed ?? const [],
       dress: _dress,
+      mood: _type == '운동' ? '' : _mood,
     );
     await _run(
       (vm) => vm.save(plan, isNew: _isNew),
@@ -387,13 +390,17 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
                         label: Text(t, style: const TextStyle(height: 1.4)),
                         showCheckmark: false,
                         selected: _type == t,
-                        onSelected: (_) => setState(() => _type = t),
+                        // 종류를 바꾸면 옷차림도 그 종류를 따른다
+                        onSelected: (_) => setState(() {
+                          if (_type != t) _mood = '';
+                          _type = t;
+                        }),
                       ),
                   ],
                 ),
                 const SizedBox(height: 16),
                 if (outfit.isEmpty)
-                  _Sample(_type)
+                  _Sample(_type, _mood)
                 else ...[
                   Stack(
                     clipBehavior: Clip.none,
@@ -415,7 +422,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
                       ),
                       title: const Text('이 코디 그대로 두기'),
                       subtitle: const Text(
-                        '날짜나 종류, 드레스코드가 바뀌어 안 맞을 수 있어요. 끄면 저장할 때 비워요.',
+                        '날짜나 종류, 옷차림이 바뀌어 안 맞을 수 있어요. 끄면 저장할 때 비워요.',
                       ),
                       value: _keepOutfit,
                       onChanged: (v) => setState(() => _keepOutfit = v),
@@ -423,10 +430,32 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
                   ],
                 ],
                 const SizedBox(height: 4),
-                Text(
-                  "$_type에는 '${planTypes[_type]}' 분위기의 옷을 추천해요",
-                  style: small,
-                ),
+                if (_type == '운동')
+                  Text('운동하기 편한 옷을 추천해요', style: small)
+                else ...[
+                  Text('옷차림', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final m in planMoods.keys)
+                        ChoiceChip(
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 13,
+                          ),
+                          label: Text(m, style: const TextStyle(height: 1.4)),
+                          showCheckmark: false,
+                          // 고르기 전에는 종류에 맞는 옷차림이 켜져 있다
+                          selected: planMoods[m] == lookFor(_type, _mood),
+                          onSelected: (_) => setState(() => _mood = m),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 20),
                 _when(theme),
                 const SizedBox(height: 4),
@@ -623,15 +652,25 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
 
 /// 그 종류에 어울리는 옷 세 벌 — 도감의 사진이라 '예시'라고 적는다
 class _Sample extends StatelessWidget {
-  const _Sample(this.type);
+  const _Sample(this.type, this.mood);
 
   final String type;
+  final String mood;
+
+  /// 옷차림을 종류와 다르게 골랐으면 그 옷차림을 대표하는 종류의 옷을 보여 준다
+  String get _shown => lookFor(type, mood) == planTypes[type]
+      ? type
+      : switch (planMoods[mood]) {
+          '포멀' => '발표·면접',
+          '단정' => '데이트',
+          _ => '모임',
+        };
 
   @override
   Widget build(BuildContext context) {
     final items = [
       for (final (name, category, hex, warmth)
-          in _samples[type] ?? _samples['일상']!)
+          in _samples[_shown] ?? _samples['일상']!)
         ?catalogMatch(
           Item(
             id: '',
@@ -639,7 +678,7 @@ class _Sample extends StatelessWidget {
             category: category,
             hex: hex,
             warmth: warmth,
-            look: planTypes[type]!,
+            look: planTypes[_shown]!,
           ),
         ),
     ];
@@ -689,27 +728,25 @@ class PlanOutfit extends StatelessWidget {
     return Semantics(
       label: '정해 둔 코디: ${items.map((i) => i.name).join(', ')}',
       excludeSemantics: true,
-      // 한 줄에 다 들어오게, 자리가 모자라면 스티커끼리 조금씩 겹친다
+      // 한 줄에 다 들어오게, 자리가 모자라면 모두 같은 만큼 줄인다
       child: LayoutBuilder(
         builder: (context, box) {
-          final gaps = items.length - 1;
-          final step = gaps == 0
-              ? 0.0
-              : math.min(size + 2, (box.maxWidth - size) / gaps);
+          const gap = 6.0;
+          final all = items.fold(0.0, (n, i) => n + bodyScale(i)) * size;
+          final room = box.maxWidth - gap * (items.length - 1);
+          final fit = math.min(1.0, room / all);
           return SizedBox(
-            width: size + step * gaps,
             height: size,
-            child: Stack(
-              clipBehavior: Clip.none,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (final (n, i) in items.indexed)
-                  Positioned(
-                    left: step * n,
-                    child: Tilted(
-                      n.isEven ? -5 : 5,
-                      child: ItemThumb(i, size: size),
-                    ),
+                for (final (n, i) in items.indexed) ...[
+                  if (n > 0) const SizedBox(width: gap),
+                  Tilted(
+                    n.isEven ? -5 : 5,
+                    child: ItemThumb(i, size: bodyScale(i) * size * fit),
                   ),
+                ],
               ],
             ),
           );

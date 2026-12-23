@@ -22,16 +22,21 @@ const _closet = [
   Item(id: '5', name: '브라운 부츠', category: '신발', hex: '#5A3A28'),
 ];
 
-Shared _of(ShareKind kind, {List<Item> items = _closet, String dress = ''}) =>
-    Shared(
-      kind,
-      title: '크리스마스 저녁',
-      day: DateTime(2026, 12, 25),
-      time: '18:30',
-      type: '데이트',
-      dress: dress,
-      items: items,
-    );
+Shared _of(
+  ShareKind kind, {
+  List<Item> items = _closet,
+  String dress = '',
+  String mood = '',
+}) => Shared(
+  kind,
+  title: '크리스마스 저녁',
+  day: DateTime(2026, 12, 25),
+  time: '18:30',
+  type: '데이트',
+  dress: dress,
+  mood: mood,
+  items: items,
+);
 
 /// 메신저에서 복사해 온 글을 붙여 넣는다
 Future<void> _receive(WidgetTester tester, Shared s) async {
@@ -170,6 +175,37 @@ void main() {
     expect(p.outfit, contains('1'));
     expect(p.outfit, isNot(contains('2')));
     expect(find.byType(ShareScreen), findsNothing);
+  });
+
+  test('옷차림: 고르면 종류보다 먼저 따르고, 초대에 함께 간다', () {
+    expect((lookFor('모임'), lookFor('모임', '격식 있게')), ('캐주얼', '포멀'));
+    expect(lookFor('운동', '격식 있게'), '운동');
+    final sent = encodeShare(
+      _of(ShareKind.plan, mood: '격식 있게', dress: '레드 포인트'),
+    );
+    expect(sent, contains('옷차림: 격식 있게\n드레스코드: 레드 포인트'));
+    final back = decodeShare(sent)!;
+    expect((back.mood, back.dress), ('격식 있게', '레드 포인트'));
+    final p = Plan.fromJson({
+      'id': 1,
+      'title': 'a',
+      'date': '2026-12-25',
+      'type': '모임',
+      'mood': '격식 있게',
+    })!;
+    expect(p.look, '포멀');
+    expect(Plan.fromJson({'id': 1, ...p.toJson()})!.mood, '격식 있게');
+    expect(Plan.fromJson({...p.toJson(), 'id': 1, 'mood': '?'})!.look, '캐주얼');
+  });
+
+  testWidgets('받은 초대의 옷차림이 추천과 내 일정에 남는다', (tester) async {
+    final plans = await _open(tester);
+    await _receive(tester, _of(ShareKind.plan, items: const [], mood: '격식 있게'));
+    expect(find.text('옷차림'), findsOneWidget);
+    expect(find.text('격식 있게'), findsOneWidget);
+    await tester.tap(find.text('이 코디로 일정에 넣기'));
+    await tester.pumpAndSettle();
+    expect((await plans.fetchAll()).single.mood, '격식 있게');
   });
 
   testWidgets('상대의 옷장에서 골라 글로 보내면, 받은 쪽이 바로 입기로 정한다', (tester) async {

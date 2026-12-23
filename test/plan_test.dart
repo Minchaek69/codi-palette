@@ -516,6 +516,26 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('옷차림은 종류를 따르다가, 고르면 그대로 저장된다', (tester) async {
+    await _open(tester, testApp(tab: HomeTab.plan));
+    await _tap(tester, find.text('일정 추가'));
+    bool on(String m) =>
+        tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, m)).selected;
+    await _tap(tester, find.widgetWithText(ChoiceChip, '모임'));
+    expect((on('편하게'), on('격식 있게')), (true, false));
+    await _tap(tester, find.widgetWithText(ChoiceChip, '격식 있게'));
+    expect((on('편하게'), on('격식 있게')), (false, true));
+    await _tap(tester, find.widgetWithText(ChoiceChip, '운동'));
+    expect(find.text('옷차림'), findsNothing);
+    await _tap(tester, find.widgetWithText(ChoiceChip, '모임'));
+    expect(on('편하게'), isTrue);
+    await _tap(tester, find.widgetWithText(ChoiceChip, '격식 있게'));
+    await tester.enterText(_key('plan-title'), '송년 파티');
+    await _tap(tester, _key('plan-save'));
+    expect(find.text('송년 파티'), findsWidgets);
+    expect(find.text('격식 있게'), findsWidgets);
+  });
+
   testWidgets('글자판이 올라와도 저장이 그 위에 있다', (tester) async {
     await _open(tester, testApp(tab: HomeTab.plan));
     await _tap(tester, find.text('일정 추가'));

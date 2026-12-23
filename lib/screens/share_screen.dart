@@ -131,7 +131,7 @@ class _Look extends StatelessWidget {
   );
 }
 
-/// 초대장 — 제목 · 날짜 · 시각 · 드레스코드
+/// 초대장 — 제목 · 날짜 · 시각 · 옷차림 · 드레스코드
 class _Invite extends StatelessWidget {
   const _Invite(this.s);
 
@@ -140,7 +140,16 @@ class _Invite extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final dress = s.dress;
+    Widget line(String name, String value, String hint) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(name, style: text.bodySmall),
+        const SizedBox(height: 2),
+        NameText(value, style: text.titleLarge),
+        if (hint.isNotEmpty) Text(hint, style: text.bodySmall),
+      ],
+    );
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -156,12 +165,17 @@ class _Invite extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           NameText(s.title, style: text.headlineMedium, maxLines: 3),
-          if (dress.isNotEmpty) ...[
+          if (s.mood.isNotEmpty || s.dress.isNotEmpty) ...[
             const SizedBox(height: 18),
-            Text('드레스코드', style: text.bodySmall),
-            const SizedBox(height: 2),
-            NameText(dress, style: text.titleLarge),
-            Text(dressCodes[dress] ?? '', style: text.bodySmall),
+            Wrap(
+              spacing: 36,
+              runSpacing: 14,
+              children: [
+                if (s.mood.isNotEmpty) line('옷차림', s.mood, ''),
+                if (s.dress.isNotEmpty)
+                  line('드레스코드', s.dress, dressCodes[s.dress] ?? ''),
+              ],
+            ),
           ],
         ],
       ),
@@ -231,7 +245,7 @@ class _ShareScreenState extends State<ShareScreen> {
     }
     if (!mounted) return;
     if (text.trim().isEmpty) {
-      setState(() => _error = '복사한 내용을 읽지 못했어요. 아래 칸에 붙여 넣어 주세요.');
+      setState(() => _error = '복사한 내용을 읽지 못했어요. 위 칸에 붙여 넣어 주세요.');
       return;
     }
     _read(text);
@@ -475,6 +489,7 @@ class _InviteViewState extends State<_InviteView> {
           type: s.type,
           city: cities.any((c) => c.name == s.city) ? s.city : '',
           dress: s.dress,
+          mood: s.mood,
           outfit: [for (final i in items) i.id],
         ),
         isNew: true,
@@ -502,7 +517,7 @@ class _InviteViewState extends State<_InviteView> {
           context,
           closet: closet,
           day: s.day,
-          look: planTypes[s.type] ?? '캐주얼',
+          look: lookFor(s.type, s.mood),
           city: s.city,
           dress: s.dress,
           taste: context.watch<SettingsViewModel>().myStyle,

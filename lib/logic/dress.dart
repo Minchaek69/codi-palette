@@ -10,7 +10,6 @@ const dressCodes = {
   '레드 포인트': '빨강 하나만 더하기',
   '데님': '청바지나 청재킷',
   '니트': '포근한 니트 하나',
-  '격식 있게': '단정하거나 포멀하게',
 };
 
 HSVColor _hsv(Item i) => HSVColor.fromColor(i.swatch);
@@ -18,7 +17,8 @@ bool _black(Item i) => _hsv(i).value < 0.24;
 bool _white(Item i) => _hsv(i).value > 0.84 && _hsv(i).saturation < 0.13;
 bool _red(Item i) {
   final c = _hsv(i);
-  return (c.hue >= 340 || c.hue <= 14) && c.saturation > 0.5 && c.value > 0.3;
+  // 푸른 기가 도는 체리핑크(349°)는 빨강이 아니다. 버건디처럼 어두운 빨강은 넣는다
+  return (c.hue >= 351 || c.hue <= 12) && c.saturation > 0.5 && c.value > 0.22;
 }
 
 final _denim = RegExp('데님|청바지|청재킷|진청|연청');
@@ -33,7 +33,6 @@ bool fitsDress(Item i, String code) => switch (code) {
   '레드 포인트' => _red(i),
   '데님' => _denim.hasMatch(i.name),
   '니트' => _knit.hasMatch(i.name),
-  '격식 있게' => i.look == '포멀' || i.look == '단정',
   _ => true,
 };
 

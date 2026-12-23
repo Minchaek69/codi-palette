@@ -8,6 +8,7 @@ import '../models/item.dart';
 import '../models/my_style.dart';
 import '../models/weather.dart';
 import 'josa.dart';
+import 'styling.dart';
 import 'taste.dart';
 import 'wearer.dart';
 
@@ -321,6 +322,11 @@ bool isNeutral(Color c) {
 const _slots = ['아우터', '상의', '하의', '원피스', '신발', '포인트'];
 const _body = {'상의', '하의', '원피스'};
 const _perSlot = 8; // 종류마다 점수 높은 8벌만 조합해 계산량을 묶는다
+const _worseClash = 5; // 1등보다 이만큼 넘게 어수선한 옷차림도 권하지 않는다
+const _tooClash = 16; // 이보다 어수선하면 1등일 때만 권한다
+
+int _clashLimit(int first) =>
+    math.max(first, math.min(first + _worseClash, _tooClash));
 const _worthShowing = 22; // 1등보다 이만큼 넘게 떨어지는 코디는 권하지 않는다
 
 /// 조건에 맞는 코디를 최대 [count]벌. 첫 벌이 가장 점수가 높고, 그다음은 앞에서 고른 상의 · 하의와
@@ -430,7 +436,13 @@ List<_Set> _oneEach(
   _Set Function(List<_Piece>) make,
   int count,
 ) {
-  final rest = [for (final b in bodies) make(b)];
+  final rest = <_Set>[];
+  final from = <List<_Piece>>[];
+  for (final b in bodies) {
+    final s = make(b);
+    rest.add(s);
+    from.add(b);
+  }
   // 이미 고른 상의 · 하의가 또 나오면 뒤로 미룬다
   final rank = [for (final s in rest) s.rank];
   final picked = <_Set>[];
@@ -439,14 +451,16 @@ List<_Set> _oneEach(
     for (var n = 1; n < rank.length; n++) {
       if (rank[n] > rank[top]) top = n;
     }
-    final next = rest.removeAt(top), body = bodies.removeAt(top);
+    final next = rest.removeAt(top), body = from.removeAt(top);
     rank.removeAt(top);
-    if (picked.isNotEmpty && next.score < picked.first.score - _worthShowing) {
+    if (picked.isNotEmpty &&
+        (next.score < picked.first.score - _worthShowing ||
+            next.clash > _clashLimit(picked.first.clash))) {
       continue;
     }
     picked.add(next);
     for (var n = 0; n < rank.length; n++) {
-      for (final p in bodies[n]) {
+      for (final p in from[n]) {
         if (body.contains(p)) rank[n] -= 8;
       }
     }
@@ -480,7 +494,10 @@ List<_Set> _varied(
     if (next == null) break; // 더 권할 것이 없다
     last = from!.first;
     used.taken.add(next.key);
-    used.floor = picked.isEmpty ? next.score - _worthShowing : used.floor;
+    if (picked.isEmpty) {
+      used.floor = next.score - _worthShowing;
+      used.clash = _clashLimit(next.clash);
+    }
     picked.add(next);
     for (final p in [next.outer, ...from].nonNulls) {
       used.times[p] = used.of(p) + 8;
@@ -496,6 +513,7 @@ class _Used {
   final times = <_Piece, int>{};
   final taken = <Object>{};
   double floor = double.negativeInfinity; // 이보다 낮은 점수는 권하지 않는다
+  int clash = 1 << 20; // 이보다 어울리지 않는 옷차림도 권하지 않는다
   int of(_Piece? p) => p == null ? 0 : times[p] ?? 0;
 }
 
@@ -507,6 +525,7 @@ class _Set {
   final _Piece? outer, shoes, point;
   final double score;
   final int off;
+  int clash = 0; // 옷차림 규칙의 감점 (styling.dart)
   int repeats = 0; // 앞에서 이미 쓴 겉옷 · 신발의 감점
 
   double get rank => score.isFinite ? _rank(off, score) : score;
@@ -525,15 +544,25 @@ class _Piece {
     : score = _itemScore(item, r),
       off = _offOf(item, r),
       denim = _isDenim(item),
+      gym = r.look == '운동',
+      styling = _stylingOf(item),
       tone = _toneOf(item);
 
   final Item item;
   final double score;
   final int off;
-  final bool denim;
+  final bool denim, gym;
+  final Styling styling;
   final _Tone tone;
 
   double get rank => _rank(off, score);
+}
+
+final _stylings = <(String, String), Styling>{}; // 이름 · 색상코드 → 성질
+
+Styling _stylingOf(Item i) {
+  if (_stylings.length > 500) _stylings.clear();
+  return _stylings[(i.name, i.hex)] ??= Styling(i);
 }
 
 bool _isDenim(Item i) => i.category != '신발' && _denim.hasMatch(i.name);
@@ -583,19 +612,35 @@ _Set _bestWith(
         (bare ? 18 : 0);
     final colors = bodyColors + color(o);
     for (final (n, s) in shoes.indexed) {
+      final clash = stylingCost(
+        body.first.styling,
+        dress || body.length < 2 ? null : body.last.styling,
+        o?.styling,
+        s?.styling,
+        gym: body.first.gym,
+      );
+      if (used != null && clash > used.clash) continue;
       final score =
-          base + (s?.score ?? 0) + withShoes[n] - messy(colors + color(s));
+          base +
+          (s?.score ?? 0) +
+          withShoes[n] -
+          messy(colors + color(s)) -
+          clash;
       final off = bodyOff + (o?.off ?? (bare ? 1 : 0)) + (s?.off ?? 0);
       final repeats = used == null ? 0 : used.of(o) + used.of(s);
       final rank = _rank(off, score) - repeats;
       if (rank <= best || (used != null && score < used.floor)) continue;
-      final next = _Set(body, o, s, null, score, off)..repeats = repeats;
+      final next = _Set(body, o, s, null, score, off)
+        ..repeats = repeats
+        ..clash = clash;
       if (used != null && used.taken.contains(next.key)) continue;
       best = rank;
       chosen = next;
     }
   }
-  if (points.length == 1 && points.first == null) return chosen;
+  if (!best.isFinite || points.length == 1 && points.first == null) {
+    return chosen;
+  }
 
   // 포인트는 마지막에 얹는다 — 가방 하나 때문에 겉옷이나 신발이 바뀌지 않게.
   // 없어도 되는 자리라 순위에는 넣지 않는다. 꼭 넣을 포인트일 때만 점수에 더한다
@@ -610,13 +655,15 @@ _Set _bestWith(
   final must = !points.contains(null);
   final off = must ? p!.off : 0;
   return _Set(
-    body,
-    o,
-    s,
-    p,
-    chosen.score + (must ? added(p) + off * _offWeight : 0),
-    chosen.off + off,
-  )..repeats = chosen.repeats;
+      body,
+      o,
+      s,
+      p,
+      chosen.score + (must ? added(p) + off * _offWeight : 0),
+      chosen.off + off,
+    )
+    ..repeats = chosen.repeats
+    ..clash = chosen.clash;
 }
 
 bool _isBody(Item i) => _body.contains(i.category);

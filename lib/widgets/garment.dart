@@ -73,10 +73,16 @@ class ItemPhoto extends StatelessWidget {
 /// 옷 한 벌의 스티커 — 오려 낸 사진은 그대로, 오리지 못한 사진은 모서리가 둥근 네모로,
 /// 사진이 없으면 이름과 종류에 맞는 도안(sticker.dart)을 옷 색으로 그린다.
 class ItemPicture extends StatelessWidget {
-  const ItemPicture(this.item, {super.key, this.radius = 14});
+  const ItemPicture(
+    this.item, {
+    super.key,
+    this.radius = 14,
+    this.alignment = Alignment.center,
+  });
 
   final Item item;
   final double radius;
+  final Alignment alignment; // 자리보다 작을 때 붙일 쪽
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +90,12 @@ class ItemPicture extends StatelessWidget {
     final src = item.image;
     if (src.isEmpty) return drawn;
     if (isSticker(src) || src.startsWith(assetMark)) {
-      return ItemPhoto(item, fit: BoxFit.contain, fallback: drawn);
+      return ItemPhoto(
+        item,
+        fit: BoxFit.contain,
+        alignment: alignment,
+        fallback: drawn,
+      );
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),

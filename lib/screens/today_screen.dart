@@ -708,6 +708,7 @@ class _DayPageState extends State<_DayPage> {
         : [
             if (plan.time.isEmpty) '하루 종일',
             plan.type,
+            if (plan.mood.isNotEmpty) plan.mood,
             if (plan.dress.isNotEmpty) '드레스코드 ${plan.dress}',
           ].join(' · ');
     final before = [

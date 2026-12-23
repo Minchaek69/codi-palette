@@ -19,6 +19,7 @@ class Shared {
     this.type = '일상',
     this.city = '',
     this.dress = '',
+    this.mood = '',
     this.items = const [],
   });
 
@@ -29,6 +30,7 @@ class Shared {
   final String type;
   final String city;
   final String dress;
+  final String mood;
   final List<Item> items;
 }
 
@@ -56,6 +58,7 @@ String encodeShare(Shared s) {
       'y': s.type,
       'c': s.city,
       'w': s.dress,
+      'm': s.mood,
     },
     'i': [
       for (final i in s.items.take(_maxItems))
@@ -78,6 +81,7 @@ String encodeShare(Shared s) {
     ShareKind.plan => [
       s.title,
       when,
+      if (s.mood.isNotEmpty) '옷차림: ${s.mood}',
       if (s.dress.isNotEmpty) '드레스코드: ${s.dress}',
     ].join('\n'),
     ShareKind.closet => '내 옷장이에요. 어울리는 코디를 골라 주세요!',
@@ -107,6 +111,7 @@ Shared? decodeShare(String text) {
     final title = _short(json['t'], 40);
     if (kind == ShareKind.plan ? title.isEmpty : items.isEmpty) return null;
     final time = json['h'], type = json['y'], dress = json['w'];
+    final mood = json['m'];
     return Shared(
       kind,
       title: title,
@@ -115,6 +120,7 @@ Shared? decodeShare(String text) {
       type: planTypes.containsKey(type) ? type as String : '일상',
       city: _short(json['c'], 20),
       dress: dressCodes.containsKey(dress) ? dress as String : '',
+      mood: planMoods.containsKey(mood) ? mood as String : '',
       items: items,
     );
   } on FormatException {

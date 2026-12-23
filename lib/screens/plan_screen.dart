@@ -396,8 +396,14 @@ class _PlanRow extends StatelessWidget {
               style: theme.textTheme.titleLarge?.copyWith(fontSize: 22),
             ),
             if (plan.city.isNotEmpty) _PlanCity(plan, style: small),
-            if (plan.dress.isNotEmpty)
-              Text('드레스코드 · ${plan.dress}', style: small),
+            if (plan.mood.isNotEmpty || plan.dress.isNotEmpty)
+              Text(
+                [
+                  if (plan.mood.isNotEmpty) plan.mood,
+                  if (plan.dress.isNotEmpty) '드레스코드 ${plan.dress}',
+                ].join(' · '),
+                style: small,
+              ),
             if (plan.note.isNotEmpty) Text(plan.note, style: small),
             if (plan.outfit.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -436,6 +442,7 @@ class _PlanRow extends StatelessWidget {
                       type: plan.type,
                       city: plan.city,
                       dress: plan.dress,
+                      mood: plan.mood,
                     ),
                   ),
                   icon: const Icon(Icons.ios_share, size: 18),

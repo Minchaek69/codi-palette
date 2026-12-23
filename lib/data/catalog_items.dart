@@ -445,7 +445,7 @@ const catalogItems = <Item>[
   ),
   Item(
     id: 'catalog-ls142',
-    name: '체리레드 크롭 니트',
+    name: '체리핑크 크롭 니트',
     category: '상의',
     hex: '#EA294B',
     image: 'asset:ls142',

@@ -129,6 +129,7 @@ void main() {
     for (final look in ['캐주얼', '단정', '포멀']) {
       for (final w in [_sky(14, 12), _sky(4, -2), _sky(22, 15)]) {
         for (final code in ['레드 포인트', '니트', '데님']) {
+          if (code == '레드 포인트' && w.feels >= 18) continue; // 빨간 옷이 겉옷뿐이다
           final r = _ask(
             dressCloset(_closet, code),
             wear: '여성',

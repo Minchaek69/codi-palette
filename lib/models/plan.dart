@@ -13,6 +13,7 @@ class Plan {
     this.nights = 1,
     this.packed = const [],
     this.dress = '',
+    this.mood = '',
   });
 
   final String id;
@@ -26,9 +27,10 @@ class Plan {
   final int nights; // 여행이면 몇 밤 자는지 (0 = 당일)
   final List<String> packed; // 가방에 넣었다고 표시한 옷의 id · 챙길 것의 이름
   final String dress; // 드레스코드 (lib/logic/dress.dart의 이름, 없으면 '')
+  final String mood; // 직접 고른 옷차림 (planMoods의 키, 없으면 '' — 종류를 따른다)
 
   /// 이 일정에 어울리는 옷 분위기
-  String get look => planTypes[type] ?? '캐주얼';
+  String get look => lookFor(type, mood);
 
   /// 형식이 틀린 항목은 null (앱이 멈추지 않게)
   static Plan? fromJson(Object? json) {
@@ -45,6 +47,7 @@ class Plan {
     final nights = json['nights'];
     final packed = json['packed'];
     final dress = json['dress'];
+    final mood = json['mood'];
     return Plan(
       id: '$id',
       title: title,
@@ -70,6 +73,7 @@ class Plan {
             ]
           : const [],
       dress: dress is String ? dress : '',
+      mood: planMoods.containsKey(mood) ? mood as String : '',
     );
   }
 
@@ -84,6 +88,7 @@ class Plan {
     'nights': nights,
     'packed': packed,
     'dress': dress,
+    'mood': mood,
   };
 
   Plan copyWith({
@@ -98,6 +103,7 @@ class Plan {
     int? nights,
     List<String>? packed,
     String? dress,
+    String? mood,
   }) => Plan(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -110,6 +116,7 @@ class Plan {
     nights: nights ?? this.nights,
     packed: packed ?? this.packed,
     dress: dress ?? this.dress,
+    mood: mood ?? this.mood,
   );
 }
 
@@ -127,6 +134,14 @@ const planTypes = {
   '운동': '운동',
   '여행': '캐주얼',
 };
+
+/// 같은 모임이라도 격식이 다르다 — 직접 고르면 종류보다 먼저 따른다
+const planMoods = {'격식 있게': '포멀', '단정하게': '단정', '편하게': '캐주얼'};
+
+/// 종류와 옷차림 → 옷 분위기. 운동하는 날은 늘 운동복이다
+String lookFor(String type, [String mood = '']) => type == '운동'
+    ? planTypes[type]!
+    : planMoods[mood] ?? planTypes[type] ?? '캐주얼';
 
 /// 시각을 뗀 날짜
 DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
