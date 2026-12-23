@@ -196,8 +196,14 @@ final _attribute = RegExp(
 );
 
 /// `<meta property="og:image" content="…">` → {'og:image': '…'} (속성 순서 · 따옴표는 달라도 된다)
-Map<String, String> metaOf(String html) {
-  final found = <String, String>{};
+Map<String, String> metaOf(String html) => {
+  for (final MapEntry(:key, :value) in metaListOf(html).entries)
+    key: value.first,
+};
+
+/// og:image처럼 여러 번 적힌 태그까지 모두, 적힌 순서대로
+Map<String, List<String>> metaListOf(String html) {
+  final found = <String, List<String>>{};
   for (final tag in _metaTag.allMatches(html)) {
     final a = {
       for (final m in _attribute.allMatches(tag[0]!))
@@ -206,7 +212,7 @@ Map<String, String> metaOf(String html) {
     final key = (a['property'] ?? a['name'])?.toLowerCase();
     final content = unescapeHtml(a['content'] ?? '').trim();
     if (key != null && content.isNotEmpty) {
-      found.putIfAbsent(key, () => content);
+      (found[key] ??= []).add(content);
     }
   }
   return found;

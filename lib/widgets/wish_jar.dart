@@ -47,6 +47,155 @@ double? _pngAspect(String src) {
   }
 }
 
+/// 그 옷 그림의 가로 / 세로. 앱에 든 사진(asset:)은 열려야 알 수 있어 종류로 짐작한 값이다 → [watchAsset]
+double pictureAspect(Item i) {
+  final src = i.image;
+  if (src.isEmpty) {
+    final (w, h, _) = stickerShapes[stickerOfItem(i)]!;
+    return w / h;
+  }
+  if (isPlainPhoto(src)) return photoAspect(src);
+  return _pngAspect(src) ??
+      switch (i.category) {
+        '하의' => 0.72,
+        '원피스' => 0.75,
+        _ => 1.05,
+      };
+}
+
+/// 앱에 든 사진이 열리면 진짜 비율을 한 번 알려 준다. 이미 열려 있으면 바로(now = true)
+void watchAsset(String src, void Function(double aspect, bool now) then) {
+  final stream = AssetImage(
+    'assets/closet/${src.substring(assetMark.length)}.png',
+  ).resolve(ImageConfiguration.empty);
+  late final ImageStreamListener listener;
+  listener = ImageStreamListener((info, sync) {
+    final a = info.image.width / info.image.height;
+    info.dispose();
+    stream.removeListener(listener);
+    then(a, sync);
+  }, onError: (_, _) => stream.removeListener(listener));
+  stream.addListener(listener);
+}
+
+/// 큰 제목 — 낱말 사이에서만 줄을 바꾸고, 가장 긴 낱말도 [maxLines]줄 안에 들어가게 글자를 줄인다
+class WishTitle extends StatelessWidget {
+  const WishTitle(this.text, {super.key, this.size = 40, this.maxLines = 3});
+
+  final String text;
+  final double size;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final base = Theme.of(context).textTheme.displaySmall!;
+      // 이미 크므로 글자를 키워도 1.2배까지만 커진다
+      final most =
+          size * math.min(1.2, MediaQuery.textScalerOf(context).scale(10) / 10);
+      late TextStyle style;
+      late List<String> lines;
+      for (var px = most; ; px -= 2) {
+        style = base.copyWith(
+          fontSize: px,
+          height: 1.12,
+          letterSpacing: -px * 0.03,
+        );
+        final (wrapped, fits) = _wrap(style, box.maxWidth);
+        lines = wrapped;
+        if (fits && lines.length <= maxLines || px <= 20) break;
+      }
+      return Semantics(
+        header: true,
+        child: Text(
+          lines.join('\n'),
+          semanticsLabel: text,
+          textScaler: TextScaler.noScaling,
+          maxLines: maxLines,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        ),
+      );
+    },
+  );
+
+  (List<String>, bool) _wrap(TextStyle style, double width) {
+    double wide(String s) {
+      final p = TextPainter(
+        text: TextSpan(text: s, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final w = p.width;
+      p.dispose();
+      return w;
+    }
+
+    final lines = <String>[];
+    var fits = true;
+    for (final part in text.split('\n')) {
+      var line = '';
+      for (final word in part.split(' ')) {
+        final next = line.isEmpty ? word : '$line $word';
+        if (line.isNotEmpty && wide(next) > width) {
+          lines.add(line);
+          line = word;
+        } else {
+          line = next;
+        }
+        if (wide(line) > width) fits = false;
+      }
+      lines.add(line);
+    }
+    return (lines, fits);
+  }
+}
+
+/// 화면 아래에 늘 보이는 버튼의 자리 — 위의 내용이 뚝 잘리지 않고 종이색([paper])으로 흐려진다
+class WishBar extends StatelessWidget {
+  const WishBar({super.key, required this.paper, required this.child});
+
+  final Color paper;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Positioned(
+        left: 0,
+        right: 0,
+        top: -24,
+        height: 24,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [paper.withValues(alpha: 0), paper],
+              ),
+            ),
+          ),
+        ),
+      ),
+      SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 16),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            sideOf(context),
+            4,
+            sideOf(context),
+            // 자판이 올라오면 버튼도 그 위로 올라온다
+            MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: child,
+        ),
+      ),
+    ],
+  );
+}
+
 // ── 쌓기 ──
 
 /// 같은 글자는 어느 기기에서나 같은 값 (0~1). String.hashCode는 실행할 때마다 다를 수 있다
@@ -102,7 +251,8 @@ class _Body {
 }
 
 /// 옷([items], 먼저 넣은 순)을 하나씩 떨어뜨려 바닥부터 쌓는다. 돌려주는 순서 = 뒤 → 앞.
-/// [shake]가 바뀌면 다르게 쌓이고, [front]는 맨 위에 조금 크게 놓인다.
+/// [shake]가 바뀌면 다르게 쌓이고, [front]는 더미에서 빠져나와 맨 앞 위쪽에 크게 놓인다.
+/// [settled]에 있던 옷은 그 자리에서 조금 내려앉기만 하고, 없던 옷만 위에서 떨어진다.
 Map<Item, JarSpot> pileUp(
   List<Item> items, {
   required Rect inside,
@@ -110,23 +260,24 @@ Map<Item, JarSpot> pileUp(
   required double Function(Item) aspectOf,
   int shake = 0,
   String? front,
+  Map<String, JarSpot> settled = const {},
 }) {
   if (items.isEmpty) return const {};
+  final star = items.where((i) => i.id == front).firstOrNull;
   final order = [
     for (final i in items)
       if (i.id != front) i,
-    for (final i in items)
-      if (i.id == front) i,
   ];
   final oldCount = math.max(0, order.length - jarFront);
   final bodies = [
     for (final (n, i) in order.indexed)
-      _Body(i, n < oldCount, (_dice(i.id, shake) - 0.5) * 0.95),
+      _Body(
+        i,
+        n < oldCount,
+        settled[i.id]?.angle ?? (_dice(i.id, shake) - 0.5) * 0.95,
+      ),
   ];
-  double share(_Body b) =>
-      _bulk(b.item) *
-      (b.old ? 0.62 : 1) *
-      (b.item.id == front && order.length > 2 ? 1.22 : 1);
+  double share(_Body b) => _bulk(b.item) * (b.old ? 0.62 : 1);
 
   // 옷 넓이의 합이 항아리를 알맞게 채우는 크기에서 시작해, 넘치면 조금씩 줄인다
   var area = 0.0;
@@ -134,36 +285,102 @@ Map<Item, JarSpot> pileUp(
     final a = aspectOf(b.item);
     area += share(b) * share(b) * math.min(a, 1 / a) * (b.old ? 0.45 : 1);
   }
-  final cap = inside.width * (order.length == 1 ? 0.86 : 0.66);
-  var long = math.min(
-    cap,
-    math.sqrt(inside.width * inside.height * 2.4 / area),
-  );
+  final cap = inside.width * (items.length == 1 ? 0.86 : 0.66);
+  var long = bodies.isEmpty
+      ? cap
+      : math.min(cap, math.sqrt(inside.width * inside.height * 2.4 / area));
+  // 한 벌 더 넣었다고 있던 옷이 커지지는 않는다
+  final before = [
+    for (final b in bodies)
+      if (settled[b.item.id] case final s? when !b.old)
+        s.size.longestSide / share(b),
+  ];
+  if (before.isNotEmpty && items.length > settled.length) {
+    long = math.min(long, before.reduce(math.min));
+  }
+  final was = long;
   // 크기마다 몇 가지로 떨어뜨려 보고, 가장 크게 들어가는 더미를 쓴다
   final ways = order.length > jarFront ? 2 : 6;
-  search:
-  for (var tries = 0; tries < 14; tries++) {
+  for (var tries = 0; tries < 14 && bodies.isNotEmpty; tries++) {
     for (final b in bodies) {
       b.resize(long * share(b), aspectOf(b.item));
     }
+    List<Offset>? best;
+    var least = double.infinity;
     for (var way = 0; way < ways; way++) {
-      final top = _drop(bodies, inside, corner, shake * 10 + way);
-      if (top >= inside.top) break search;
+      final top = _drop(
+        bodies,
+        inside,
+        corner,
+        shake * 10 + way,
+        settled: settled,
+        shrink: long / was,
+      );
+      final moved = [
+        for (final b in bodies)
+          if (settled[b.item.id] case final s?) (b.at - s.center).distance,
+      ].fold(0.0, math.max);
+      if (top < inside.top && (best != null || tries < 13)) continue;
+      // 있던 옷이 가장 적게 움직인 더미를 고른다. 모두 새 옷이면 처음 들어간 것
+      if (moved < least) {
+        (best, least) = ([for (final b in bodies) b.at], moved);
+      }
+      if (settled.isEmpty) break;
     }
-    long *= 0.95;
+    if (best != null) {
+      for (final (n, b) in bodies.indexed) {
+        b.at = best[n];
+      }
+      break;
+    }
+    long *= settled.isEmpty ? 0.95 : 0.97;
   }
-  return {
+  final spots = {
     for (final b in bodies)
       b.item: (center: b.at, size: b.size, angle: b.angle),
   };
+  if (star != null) {
+    spots[star] = _starSpot(inside, aspectOf(star), _dice(star.id, shake));
+  }
+  return spots;
+}
+
+/// 뽑힌 옷의 자리 — 신발 · 가방도 주인공으로 보이게, 종류와 상관없이 넓이가 같다
+JarSpot _starSpot(Rect inside, double a, double dice) {
+  final wide = inside.width;
+  final side = wide * 0.58;
+  var size = Size(side * math.sqrt(a), side / math.sqrt(a));
+  final long = size.longestSide;
+  if (long > wide * 0.76) size *= wide * 0.76 / long;
+  return (
+    center: Offset(
+      inside.center.dx,
+      inside.top + math.max(size.height / 2, wide * 0.24),
+    ),
+    size: size,
+    angle: (dice - 0.5) * 0.24,
+  );
 }
 
 /// 위에서부터 떨어뜨린다. 돌려주는 값은 더미의 맨 위 높이
-double _drop(List<_Body> bodies, Rect inside, double corner, int shake) {
+double _drop(
+  List<_Body> bodies,
+  Rect inside,
+  double corner,
+  int shake, {
+  Map<String, JarSpot> settled = const {},
+  double shrink = 1,
+}) {
   const rounds = 300;
   final step = inside.width * 0.03;
-  var y = inside.bottom;
+  final floor = inside.bottomCenter;
+  var y = settled.isEmpty ? inside.bottom : inside.top;
   for (final (n, b) in bodies.indexed) {
+    // 있던 옷은 그 자리에서 (작아진 만큼만 바닥 쪽으로 모여) 시작한다
+    if (settled[b.item.id] case final s?) {
+      b.at = floor + (s.center - floor) * shrink;
+      continue;
+    }
     // 왼쪽 · 오른쪽을 번갈아 떨어뜨려 한쪽에만 쌓이지 않게 한다
     final lean =
         (n.isEven ? -0.22 : 0.22) + (_dice(b.item.id, shake + 7) - 0.5) * 0.5;
@@ -177,7 +394,11 @@ double _drop(List<_Body> bodies, Rect inside, double corner, int shake) {
     final pull = step * (t < rounds * 0.6 ? 1 : (1 - t / rounds) * 1.2);
     for (final (n, b) in bodies.indexed) {
       // 살살 흔들며 내려야 빈틈으로 미끄러져 들어간다
-      b.at += Offset(math.sin(t * 0.5 + n) * pull * 0.35, pull);
+      final still = settled.containsKey(b.item.id);
+      b.at += Offset(
+        still ? 0 : math.sin(t * 0.5 + n) * pull * 0.35,
+        still ? pull * 0.4 : pull,
+      );
     }
     for (var i = 0; i < bodies.length; i++) {
       for (var j = i + 1; j < bodies.length; j++) {
@@ -414,6 +635,9 @@ class _WishJarState extends State<WishJar>
   double _width = 0;
   Map<Item, JarSpot> _spots = const {};
   Map<String, JarSpot> _from = const {}; // 움직이기 전 자리
+  Map<String, JarSpot> _settled =
+      const {}; // 옷이 늘거나 줄기 전 자리 — 있던 옷은 여기서 거의 안 움직인다
+  ({double width, int shake, String ids})? _made; // 지금 더미를 무엇으로 쌓았는지
   Object? _key; // 무엇으로 쌓은 더미인지 — 같으면 다시 계산하지 않는다
 
   @override
@@ -459,38 +683,17 @@ class _WishJarState extends State<WishJar>
     for (final i in widget.items) {
       final src = i.image;
       if (!src.startsWith(assetMark) || _aspects.containsKey(src)) continue;
-      _aspects[src] = _guess(i);
-      final stream = AssetImage(
-        'assets/closet/${src.substring(assetMark.length)}.png',
-      ).resolve(ImageConfiguration.empty);
-      late final ImageStreamListener listener;
-      listener = ImageStreamListener((info, sync) {
-        final a = info.image.width / info.image.height;
-        info.dispose();
-        stream.removeListener(listener);
+      _aspects[src] = pictureAspect(i);
+      watchAsset(src, (a, now) {
         if (!mounted) return;
-        sync ? _aspects[src] = a : setState(() => _aspects[src] = a);
-      }, onError: (_, _) => stream.removeListener(listener));
-      stream.addListener(listener);
+        now ? _aspects[src] = a : setState(() => _aspects[src] = a);
+      });
     }
   }
 
-  static double _guess(Item i) => switch (i.category) {
-    '하의' => 0.72,
-    '원피스' => 0.75,
-    _ => 1.05,
-  };
-
-  double _aspectOf(Item i) {
-    final src = i.image;
-    if (src.isEmpty) {
-      final (w, h, _) = stickerShapes[stickerOfItem(i)]!;
-      return w / h;
-    }
-    return _aspects[src] ??= isPlainPhoto(src)
-        ? photoAspect(src)
-        : _pngAspect(src) ?? _guess(i);
-  }
+  double _aspectOf(Item i) => i.image.isEmpty
+      ? pictureAspect(i)
+      : _aspects[i.image] ??= pictureAspect(i);
 
   void _pile(double width) {
     final key = (
@@ -514,6 +717,18 @@ class _WishJarState extends State<WishJar>
       _from = const {};
     }
     _width = width;
+    // 옷만 늘거나 줄었으면 지금 자리에서 이어 쌓는다. 사진의 비율이 늦게 와도 같은 자리에서 시작한다
+    final now = (
+      width: width,
+      shake: _shake,
+      ids: widget.items.map((i) => i.id).join(','),
+    );
+    final last = _made;
+    if (now != last) {
+      final same = last?.width == width && last?.shake == _shake;
+      _settled = same ? _from : const {};
+      _made = now;
+    }
     final g = _Glass(width);
     _spots = pileUp(
       widget.items,
@@ -522,6 +737,7 @@ class _WishJarState extends State<WishJar>
       aspectOf: _aspectOf,
       shake: _shake,
       front: _front,
+      settled: _settled,
     );
   }
 
@@ -635,7 +851,7 @@ class _WishJarState extends State<WishJar>
                       child: CustomPaint(painter: _FrontGlass()),
                     ),
                   ),
-                  _lid(w, _falling == null ? 0 : math.sin(t * math.pi)),
+                  _lid(w, _falling == null || _shaking ? 0 : _lift(t)),
                   Positioned(
                     left: w * 0.02,
                     top: w * 0.225,
@@ -652,30 +868,7 @@ class _WishJarState extends State<WishJar>
                     ),
                   ),
                   if (front != null && t == 1)
-                    Positioned(
-                      left: (_spots[front]!.center.dx - w * 0.3).clamp(
-                        w * 0.05,
-                        w * 0.35,
-                      ),
-                      top:
-                          _spots[front]!.center.dy +
-                          _spots[front]!.size.height * 0.4,
-                      width: w * 0.6,
-                      child: Center(
-                        child: IgnorePointer(
-                          child: Semantics(
-                            liveRegion: true,
-                            label: '오늘은 이 소원? ${front.name}',
-                            excludeSemantics: true,
-                            child: const StickerTag(
-                              '오늘은 이 소원?',
-                              tilt: 3,
-                              light: true,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                    _starTag(front, _spots[front]!, w),
                 ],
               ),
             );
@@ -685,6 +878,28 @@ class _WishJarState extends State<WishJar>
     );
   }
 
+  /// 뽑힌 옷의 아래 끝에 이름표를 단다
+  Widget _starTag(Item i, JarSpot s, double w) => Positioned(
+    left: w * 0.08,
+    right: w * 0.08,
+    top:
+        s.center.dy +
+        (s.size.height * math.cos(s.angle) +
+                s.size.width * math.sin(s.angle).abs()) /
+            2 -
+        w * 0.045,
+    child: Center(
+      child: IgnorePointer(
+        child: Semantics(
+          liveRegion: true,
+          label: '오늘은 ${i.name}',
+          excludeSemantics: true,
+          child: StickerTag('오늘은 ${i.name}', tilt: -3),
+        ),
+      ),
+    ),
+  );
+
   Widget _sticker(Item i, JarSpot s, double t, double w) {
     var (:center, :size, :angle) = s;
     if (t < 1) {
@@ -692,10 +907,12 @@ class _WishJarState extends State<WishJar>
       if (i.id == _falling ||
           (_falling != null && _from.isNotEmpty && !_from.containsKey(i.id))) {
         // 입구에서 떨어져 두 번 작게 튄다
-        final fall = Curves.bounceOut.transform(t);
+        // 뚜껑이 먼저 열린 다음에 떨어진다
+        final late = ((t - 0.14) / 0.86).clamp(0.0, 1.0);
+        final fall = Curves.bounceOut.transform(late);
         final start = Offset(w / 2, -size.height * 0.4);
         center = Offset(
-          start.dx + (center.dx - start.dx) * Curves.easeIn.transform(t),
+          start.dx + (center.dx - start.dx) * Curves.easeIn.transform(late),
           start.dy + (center.dy - start.dy) * fall,
         );
         angle += (1 - fall) * 0.5;
@@ -748,15 +965,20 @@ class _WishJarState extends State<WishJar>
     );
   }
 
+  /// 뚜껑이 열린 정도 — 얼른 열렸다가, 옷이 들어간 뒤에 천천히 내려온다
+  static double _lift(double t) => t < 0.16
+      ? Curves.easeOut.transform(t / 0.16)
+      : 1 - Curves.easeInOut.transform(((t - 0.55) / 0.45).clamp(0.0, 1.0));
+
   /// 비스듬히 열어 둔 뚜껑
   Widget _lid(double w, double lift) => Positioned(
-    // 새 옷이 들어가는 동안 옆으로 비켜 준다
-    left: w * (0.38 + lift * 0.16),
-    top: w * (0.01 - lift * 0.05),
+    // 새 옷이 들어가는 동안 오른쪽 끝을 딛고 일어선다 (항아리 너비를 넘지 않는다)
+    left: w * (0.38 + lift * 0.11),
+    top: w * (0.01 - lift * 0.14),
     width: w * 0.58,
     height: w * 0.12,
     child: IgnorePointer(
-      child: Tilted(-10 + lift * 34, child: const CustomPaint(painter: _Lid())),
+      child: Tilted(-10 + lift * 66, child: const CustomPaint(painter: _Lid())),
     ),
   );
 
@@ -786,7 +1008,7 @@ class _WishJarState extends State<WishJar>
           Positioned(
             left: w * 0.1,
             right: w * 0.1,
-            top: w * 0.32,
+            top: w * 0.36, // 왼쪽 위 이름표에 글자가 가리지 않게
             child: Column(
               children: [
                 MediaQuery.withClampedTextScaling(

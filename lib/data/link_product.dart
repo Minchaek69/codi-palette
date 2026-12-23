@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'photo_pieces.dart' show isPlainShot;
 import 'pin_repository.dart';
 
 /// 링크에서 찾은 상품. 모르는 칸은 ''. link는 상품 페이지(https)이고, 이미지 파일 주소를 넣었으면 ''
@@ -80,8 +81,12 @@ class LinkProductRepository {
       final page = await readPage(_client, uri).timeout(_timeout);
       if (page != null && page.isImage) return _imageOnly(known, uri);
       if (page != null) {
-        final read = _read(page, known);
-        if (!_movedAway(uri, page.url) || read.price.isNotEmpty) found = read;
+        final (read, images) = _read(page, known);
+        if (!_movedAway(uri, page.url) || read.price.isNotEmpty) {
+          found = images.length < 2
+              ? read
+              : _withImage(read, await _bestShot(images));
+        }
       }
     } catch (_) {
       // 막힌 페이지(CORS) · 시간 초과 · 끊김 → 아래 안내로 이어진다
@@ -143,8 +148,39 @@ class LinkProductRepository {
     for (final MapEntry(:key, :value) in _shops.entries) {
       if (host == key || host.endsWith('.$key')) return value;
     }
-    return host.replaceFirst(RegExp(r'^(www|m|mobile)\.'), '');
+    return _bareHost(uri);
   }
+
+  /// 상품 사진 여러 장 가운데 스티커로 잘 오려질 것: 옷만 놓고 찍은 첫 사진. 없으면(모델 사진뿐이거나
+  /// 웹에서 사진을 받지 못하면) 맨 앞의 대표 사진
+  Future<String> _bestShot(List<String> images) async {
+    Future<bool> plain(String image) => isPlainShot(image, client: _client);
+    try {
+      return await () async {
+        if (await plain(images.first)) return images.first;
+        final rest = [
+          for (final image in images.skip(1).take(_mostShots - 1))
+            if (!image.toLowerCase().contains('logo')) image,
+        ];
+        final good = await Future.wait(rest.map(plain));
+        final at = good.indexOf(true);
+        return at < 0 ? images.first : rest[at];
+      }().timeout(_timeout);
+    } on TimeoutException {
+      return images.first;
+    }
+  }
+
+  static const _mostShots = 10; // 사진을 이만큼까지만 받아 본다
+
+  static LinkProduct _withImage(LinkProduct p, String image) => (
+    link: p.link,
+    image: image,
+    title: p.title,
+    color: p.color,
+    price: p.price,
+    shop: p.shop,
+  );
 
   static LinkProduct _imageOnly(LinkProduct known, Uri image) => (
     link: '',
@@ -158,13 +194,20 @@ class LinkProductRepository {
   /// 같은 가게의 다른 화면(첫 화면 · 목록 · 로그인)으로 보냈나 = 내려간 상품이거나 막혔다.
   /// 옮겨 간 곳에 가격이 있으면 상품 페이지로 본다
   static bool _movedAway(Uri asked, Uri got) {
-    String last(Uri u) =>
-        u.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => '');
-    return asked.host == got.host &&
-        last(asked).isNotEmpty &&
-        asked.path != got.path &&
-        !got.path.contains(last(asked));
+    bool isFront(Uri u) => u.pathSegments.every((s) => s.isEmpty);
+    if (isFront(asked)) return false;
+    if (isFront(got)) return true; // 짧은 링크여도 첫 화면은 상품이 아니다
+    if (_bareHost(asked) != _bareHost(got) || asked.path == got.path) {
+      return false;
+    }
+    // 상품 번호가 새 주소에도 있으면 (/goods/7 → /detail?no=7) 같은 상품이다
+    final last = asked.pathSegments.lastWhere((s) => s.isNotEmpty);
+    return !got.path.contains(last) && !got.queryParameters.containsValue(last);
   }
+
+  /// m.shop.kr · www.shop.kr은 같은 가게다
+  static String _bareHost(Uri u) =>
+      u.host.toLowerCase().replaceFirst(RegExp(r'^(www|m|mobile)\.'), '');
 
   Future<LinkProduct> _pin(LinkProduct known) async {
     final LinkProduct pin = (
@@ -194,7 +237,9 @@ class LinkProductRepository {
 
   // ── 페이지에서 읽기 ──
 
-  static LinkProduct _read(WebPage page, LinkProduct known) {
+  /// 읽은 상품과, 페이지에 적힌 상품 사진 전부 (앞의 것이 대표 사진)
+  static (LinkProduct, List<String>) _read(WebPage page, LinkProduct known) {
+    final all = metaListOf(page.html);
     final meta = metaOf(page.html);
     final product = _productIn(page.html);
     final offer = product == null ? null : _offerIn(product['offers']);
@@ -214,12 +259,19 @@ class LinkProductRepository {
         (meta[p], meta['$p:currency']),
       ],
     ];
-    return (
+    final images = {
+      for (final src in [
+        ..._imagesIn(product?['image']),
+        ...?all['og:image'] ?? all['twitter:image'],
+      ])
+        // 'https://img.shop.kr'처럼 가게 주소만 적힌 것은 사진이 아니다
+        if (httpsImage(page.url, src) case final String image
+            when Uri.parse(image).path.length > 1)
+          image,
+    }.toList();
+    final found = (
       link: page.url.isScheme('https') ? '${page.url}' : known.link,
-      image:
-          httpsImage(page.url, _imageIn(product?['image'])) ??
-          httpsImage(page.url, meta['og:image'] ?? meta['twitter:image']) ??
-          '',
+      image: images.firstOrNull ?? '',
       title: first([
         clean(product?['name']),
         _withoutShop(clean(meta['og:title']), site),
@@ -232,6 +284,7 @@ class LinkProductRepository {
       ]),
       shop: site.isEmpty ? _hostName(page.url) : site,
     );
+    return (found, images);
   }
 
   static bool _isKorean(WebPage page, Map<String, String> meta) =>
@@ -265,15 +318,7 @@ class LinkProductRepository {
     Object? currency, {
     bool korean = false,
   }) {
-    var digits = '${amount ?? ''}'.replaceAll(RegExp(r'[^\d.,]'), '');
-    // 39,95 (유럽식 소수) → 39.95, 나머지 쉼표는 자릿수 표시
-    digits = digits
-        .replaceFirstMapped(
-          RegExp(r'^(\d+),(\d{2})$'),
-          (m) => '${m[1]}.${m[2]}',
-        )
-        .replaceAll(',', '');
-    final value = double.tryParse(digits);
+    final value = amount is num ? amount.toDouble() : _numberIn('$amount');
     if (value == null || value <= 0 || value > 1e9) return '';
     var unit = currency is String ? currency.trim().toUpperCase() : '';
     if (unit.isEmpty && (korean || '$amount'.contains(RegExp('[원₩]')))) {
@@ -294,6 +339,31 @@ class LinkProductRepository {
       'GBP' => '£$text',
       _ => '$text $unit'.trim(),
     };
+  }
+
+  /// 글의 첫 숫자 ('9,000원 ~ 9,900원' → 9000). 얼마인지 헷갈리면 null — 틀린 가격보다 빈칸이 낫다
+  static double? _numberIn(String text) {
+    // '30% 39,000원'의 할인율은 건너뛰고, '1 299,00'처럼 빈칸으로 자릿수를 나눈 것도 읽는다
+    final m = RegExp(
+      r'(\d{1,3}(?:[ \u00A0\u202F]\d{3})+(?!\d)(?:[.,]\d{1,2}(?!\d))?|\d[\d.,]*)(?!\d|\s*%)\s*([만천]?)',
+    ).firstMatch(text);
+    if (m == null || m[2]!.isNotEmpty) return null; // '3만 9천원'
+    final s = m[1]!
+        .replaceAll(RegExp(r'[ \u00A0\u202F]'), '')
+        .replaceFirst(RegExp(r'[.,]+$'), '');
+    for (final (mark, point) in [(',', '.'), ('.', ',')]) {
+      final (k, d) = (RegExp.escape(mark), RegExp.escape(point));
+      // 1,299,000 · 1,299.00 · 1.299,00
+      if (RegExp('^\\d{1,3}($k\\d{3})+($d\\d{1,2})?\$').hasMatch(s)) {
+        // 점 하나 뒤의 세 자리(1.299)는 천 단위인지 소수인지 알 수 없다
+        if (mark == '.' && RegExp(r'^\d+\.\d{3}$').hasMatch(s)) return null;
+        return double.parse(s.replaceAll(mark, '').replaceAll(point, '.'));
+      }
+    }
+    // 39000 · 39.95 · 59000.0000 · 39,95
+    return RegExp(r'^\d+(\.\d+|,\d{1,2})?$').hasMatch(s)
+        ? double.parse(s.replaceAll(',', '.'))
+        : null;
   }
 
   // ── JSON-LD: <script type="application/ld+json">{"@type":"Product",…}</script> ──
@@ -352,13 +422,17 @@ class LinkProductRepository {
         _findProduct(json['mainEntity'], depth + 1);
   }
 
-  /// 'a.jpg' · ['a.jpg'] · {url: 'a.jpg'} 모두 받는다
-  static String? _imageIn(Object? image) => switch (image) {
-    String() => unescapeHtml(image).trim(),
-    [final first, ...] => _imageIn(first),
-    {'url': final Object url} => _imageIn(url),
-    {'contentUrl': final Object url} => _imageIn(url),
-    _ => null,
+  /// 'a.jpg' · ['a.jpg', 'b.jpg'] · {url: 'a.jpg'} 안의 사진 주소 전부 (빈 칸은 건너뛴다)
+  static List<String> _imagesIn(Object? image) => switch (image) {
+    String() => [
+      if (unescapeHtml(image).trim() case final src when src.isNotEmpty) src,
+    ],
+    List() => [for (final one in image) ..._imagesIn(one)],
+    Map() => switch (_imagesIn(image['url'])) {
+      [] => _imagesIn(image['contentUrl']),
+      final found => found,
+    },
+    _ => const [],
   };
 
   static ({Object? price, Object? currency})? _offerIn(Object? offers) {

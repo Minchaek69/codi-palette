@@ -1,5 +1,6 @@
 // 상품 링크 읽기 테스트 — 가짜 http로 페이지를 돌려주고 사진 · 이름 · 가격 · 가게를 확인한다.
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:codi_palette/data/link_opener.dart';
 import 'package:codi_palette/data/link_product.dart';
@@ -89,6 +90,72 @@ void main() {
       expect(found.title, '코트', reason: json);
       expect(found.image, 'https://c.kr/a.jpg', reason: json);
       expect(found.price, price, reason: json);
+    }
+  });
+
+  test('사진이 여러 장이면 옷만 놓고 찍은 첫 사진을 고른다', () async {
+    final worn = await _photo(worn: true), flat = await _photo(worn: false);
+    Future<String> pick(List<String> images, {String og = ''}) async {
+      final repo = LinkProductRepository(
+        client: MockClient((request) async {
+          final name = request.url.path;
+          if (name.contains('flat') || name.contains('logo')) {
+            return http.Response.bytes(flat, 200);
+          }
+          if (name.contains('worn')) return http.Response.bytes(worn, 200);
+          if (name.contains('.jpg')) return http.Response('', 403);
+          return http.Response(
+            '<head>$og${_ld('{"@type":"Product","name":"coat","image":${jsonEncode(images)}}')}</head>',
+            200,
+            headers: {'content-type': 'text/html'},
+          );
+        }),
+      );
+      return (await repo.find(_link)).image.split('/').last;
+    }
+
+    expect(await pick(['/worn1.jpg', '/worn2.jpg', '/flat1.jpg']), 'flat1.jpg');
+    expect(await pick(['/flat1.jpg', '/flat2.jpg']), 'flat1.jpg');
+    // 모델 사진뿐이거나, 사진을 받지 못하면(웹의 CORS) 대표 사진 그대로
+    expect(await pick(['/worn1.jpg', '/worn2.jpg']), 'worn1.jpg');
+    expect(await pick(['/a.jpg', '/b.jpg']), 'a.jpg');
+    // og:image가 여러 개여도 살펴보고, 가게 로고는 고르지 않는다
+    const og =
+        '<meta property="og:image" content="/logo.jpg">'
+        '<meta property="og:image" content="/flat9.jpg">';
+    expect(await pick(['/worn1.jpg'], og: og), 'flat9.jpg');
+    // 빈 칸이 앞에 있어도 다음 사진을 읽는다
+    expect(await pick(['', '/worn1.jpg']), 'worn1.jpg');
+  });
+
+  test('가격: 범위는 첫 값, 유럽식 자릿수, 헷갈리면 비운다', () {
+    for (final (amount, currency, price) in [
+      ('9,000원 ~ 9,900원', 'KRW', '9,000원'),
+      ('9,000 ~ 9,900', 'KRW', '9,000원'),
+      ('9000-9900', 'KRW', '9,000원'),
+      ('30% 39,000원', null, '39,000원'),
+      ('1.299,00', 'EUR', '€1,299'),
+      ('1.299,50 €', 'EUR', '€1,299.50'),
+      ('1 299,00', 'EUR', '€1,299'),
+      ('1,299.50', 'USD', r'$1,299.50'),
+      ('1.299.000', 'KRW', '1,299,000원'),
+      ('1,299,000', 'KRW', '1,299,000원'),
+      ('59000.0000', 'KRW', '59,000원'),
+      ('39.95', 'USD', r'$39.95'),
+      (129.5, 'USD', r'$129.50'),
+      (39000, 'KRW', '39,000원'),
+      // 1299인지 1.299인지, 얼마인지 알 수 없다
+      ('1.299', 'EUR', ''),
+      ('1,29,00', 'EUR', ''),
+      ('3만 9천원', 'KRW', ''),
+      ('문의', 'KRW', ''),
+      (null, 'KRW', ''),
+    ]) {
+      expect(
+        LinkProductRepository.priceText(amount, currency),
+        price,
+        reason: '$amount',
+      );
     }
   });
 
@@ -202,12 +269,50 @@ void main() {
   });
 
   test('내려간 상품이 목록 화면으로 넘어가면 그 사진을 쓰지 않는다', () async {
-    Future<LinkProduct> open(String to, String head) => LinkProductRepository(
-      client: _Moved(Uri.parse(to), '<html><head>$head</head></html>'),
-    ).find(_link);
+    Future<LinkProduct> open(String to, String head, [String link = _link]) =>
+        LinkProductRepository(
+          client: _Moved(Uri.parse(to), '<html><head>$head</head></html>'),
+        ).find(link);
     const image = '<meta property="og:image" content="https://c.kr/logo.jpg">';
     await expectLater(open('https://shop.example.com/', image), _blocked());
     await expectLater(open('https://shop.example.com/list', image), _blocked());
+    // m. · 맨 주소 → www. 로 옮기며 첫 화면 · 목록으로 보내도 같은 가게다
+    const mobile = 'https://m.shop.co.kr/product/123';
+    for (final link in [mobile, 'https://shop.co.kr/product/123']) {
+      for (final to in [
+        'https://www.shop.co.kr/',
+        'https://www.shop.co.kr/x',
+      ]) {
+        await expectLater(
+          open(to, image, link),
+          _blocked(link: link, shop: 'shop.co.kr'),
+          reason: '$link → $to',
+        );
+      }
+    }
+    await expectLater(
+      open('https://www.shop.co.kr/login?next=/product/123', image, mobile),
+      _blocked(link: mobile, shop: 'shop.co.kr'),
+    );
+    // 짧은 링크가 첫 화면으로 가도 상품이 아니다
+    const short = 'https://link.example.net/ab12';
+    await expectLater(
+      open('https://www.shop.co.kr/', image, short),
+      _blocked(link: short, shop: 'link.example.net'),
+    );
+    // 같은 상품의 PC 화면은 받는다
+    for (final to in [
+      'https://www.shop.co.kr/product/123',
+      'https://www.shop.co.kr/detail?no=123',
+    ]) {
+      expect((await open(to, image, mobile)).link, to);
+    }
+    // 가격이 있으면 상품 페이지다
+    const price = '<meta property="product:price:amount" content="9000">';
+    expect(
+      (await open('https://www.shop.co.kr/', '$image$price', mobile)).price,
+      '9,000원',
+    );
     // 짧은 링크 → 다른 주소의 상품 페이지는 옮겨 간 주소를 저장한다
     const long = 'https://www.example.com/products/knit-7';
     expect((await open(long, image)).link, long);
@@ -282,6 +387,29 @@ void main() {
     );
     expect(await openLink(_link), isFalse); // 여는 코드가 없는 기기
   });
+}
+
+/// 회색 바탕의 옷만 놓은 사진, 또는(worn) 아래가 잘린 사람처럼 변에 닿은 사진
+Future<List<int>> _photo({required bool worn}) async {
+  final recorder = ui.PictureRecorder();
+  final c = ui.Canvas(recorder)
+    ..drawColor(const ui.Color(0xFFE6E6E6), ui.BlendMode.src);
+  final low = worn ? 500.0 : 400.0;
+  final body = ui.Path()
+    ..addPolygon([
+      const ui.Offset(150, 60),
+      const ui.Offset(250, 60),
+      const ui.Offset(350, 230),
+      const ui.Offset(290, 260),
+      ui.Offset(280, low),
+      ui.Offset(120, low),
+      const ui.Offset(110, 260),
+      const ui.Offset(50, 230),
+    ], true);
+  c.drawPath(body, ui.Paint()..color = const ui.Color(0xFF34405A));
+  final image = await recorder.endRecording().toImage(400, 500);
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  return png!.buffer.asUint8List();
 }
 
 /// 어떤 주소를 물어도 [to]로 옮겨진 페이지를 준다

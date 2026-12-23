@@ -15,6 +15,7 @@ import 'package:codi_palette/viewmodels/item_view_model.dart';
 import 'package:codi_palette/viewmodels/settings_view_model.dart';
 import 'package:codi_palette/viewmodels/wish_view_model.dart';
 import 'package:codi_palette/widgets/app_style.dart';
+import 'package:codi_palette/widgets/collage.dart';
 import 'package:codi_palette/widgets/wish_jar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -127,15 +128,20 @@ void screen(WidgetTester tester, Size size, [double scale = 1]) {
 void main() {
   group('쌓기', () {
     const inside = Rect.fromLTWH(20, 120, 320, 265);
-    Map<Item, JarSpot> pile(List<Item> items, {int shake = 0, String? front}) =>
-        pileUp(
-          items,
-          inside: inside,
-          corner: 60,
-          aspectOf: (i) => i.category == '하의' ? 0.7 : 1.1,
-          shake: shake,
-          front: front,
-        );
+    Map<Item, JarSpot> pile(
+      List<Item> items, {
+      int shake = 0,
+      String? front,
+      Map<String, JarSpot> settled = const {},
+    }) => pileUp(
+      items,
+      inside: inside,
+      corner: 60,
+      aspectOf: (i) => i.category == '하의' ? 0.7 : 1.1,
+      shake: shake,
+      front: front,
+      settled: settled,
+    );
 
     test('같은 옷이면 늘 같은 자리, 흔들면 다른 자리', () {
       final items = wishesOf(8);
@@ -169,8 +175,39 @@ void main() {
       expect(biggest(3), greaterThan(biggest(14)));
     });
 
-    test('뽑힌 옷은 맨 앞에 온다', () {
-      expect(pile(wishesOf(20), front: 'w3').keys.last.id, 'w3');
+    test('뽑힌 옷은 신발 · 가방이어도 맨 앞 위쪽에 크게 놓인다', () {
+      for (final n in [2, 7, 20]) {
+        for (final (k, i) in wishesOf(n).indexed) {
+          final spots = pile(wishesOf(n), shake: k, front: i.id);
+          expect(spots.length, n);
+          expect(spots.keys.last.id, i.id);
+          final s = spots.values.last;
+          expect(s.size.longestSide, greaterThan(inside.width * 0.45));
+          expect(s.size.longestSide, lessThan(inside.width * 0.8));
+          expect(s.center.dx, inside.center.dx);
+          expect(s.center.dy, lessThan(inside.center.dy + 20));
+        }
+      }
+    });
+
+    test('한 벌을 더 넣어도 있던 옷은 거의 그 자리에 있다', () {
+      for (final n in [3, 7, 10, 13]) {
+        final before = {
+          for (final e in pile(wishesOf(n)).entries) e.key.id: e.value,
+        };
+        final after = pile(wishesOf(n + 1), settled: before);
+        expect(after.length, n + 1);
+        var sum = 0.0;
+        for (final MapEntry(key: i, value: s) in after.entries) {
+          expect(inside.inflate(1).contains(s.center), isTrue);
+          final old = before[i.id];
+          if (old == null) continue;
+          expect(s.angle, old.angle);
+          expect(s.size.longestSide, lessThan(old.size.longestSide + 0.01));
+          sum += (s.center - old.center).distance;
+        }
+        expect(sum / n, lessThan(inside.width * 0.1), reason: '$n벌');
+      }
     });
   });
 
@@ -201,7 +238,14 @@ void main() {
       await tester.pumpWidget(host(jarPage(wishesOf(5))));
       await tester.tap(find.text('흔들기'));
       await tester.pump();
-      expect(find.text('오늘은 이 소원?'), findsOneWidget);
+      // 무엇이 뽑혔는지 이름으로 말한다
+      final names = [for (final i in wishesOf(5)) '오늘은 ${i.name}'];
+      final tag = tester.widget<StickerTag>(
+        find.byWidgetPredicate(
+          (w) => w is StickerTag && w.text.startsWith('오늘은'),
+        ),
+      );
+      expect(names, contains(tag.text));
       expect(tester.takeException(), isNull);
     });
 
@@ -288,7 +332,7 @@ void main() {
       );
       await vm.openLink(shopLink);
       expect((vm.step, vm.needsShot), (WishStep.start, true));
-      expect(vm.problem, contains('캡처'));
+      expect(vm.problem, contains('가게 사진은 바로'));
       await vm.openPicture(photo);
       await vm.cut();
       final d = vm.drafts.single;
@@ -325,8 +369,11 @@ void main() {
         },
       );
       await vm.openPicture(photo);
-      expect((vm.frames.length, vm.chosen), (2, 1));
+      // 여럿이면 하나도 골라 두지 않는다 → 누른 옷만 오려진다
+      expect((vm.frames.length, vm.chosen), (2, 0));
       vm.tapFrame(1);
+      expect(vm.chosen, 1);
+      vm.tapFrame(0);
       await vm.cut();
       expect(vm.drafts.length, 2);
       expect(await vm.saveAll(), isFalse); // 아직 종류를 모른다
@@ -348,6 +395,7 @@ void main() {
         cutOut: (i) async => i.endsWith('#2') ? sticker : null,
       );
       await vm.openPicture(photo);
+      vm.tapFrame(0);
       await vm.cut();
       expect(areas[1].width, greaterThan(areas[0].width));
       expect(vm.drafts.single.sticker, sticker);
@@ -386,6 +434,7 @@ void main() {
         },
       );
       await vm.openPicture(photo);
+      vm.tapFrame(0);
       vm.tapFrame(1);
       await vm.cut();
       for (final (n, d) in vm.drafts.indexed) {
@@ -423,7 +472,8 @@ void main() {
       vm.moveFrame(0, const Offset(5, 5));
       expect(vm.frames[0].rect.right, closeTo(1, 1e-9));
       vm.resizeFrame(0, (left: false, top: false), const Offset(-9, -9));
-      expect(vm.frames[0].rect.width, closeTo(WishViewModel.minSide, 1e-9));
+      expect(vm.frames[0].rect.width, closeTo(WishViewModel.minWidth, 1e-9));
+      expect(vm.frames[0].rect.height, closeTo(WishViewModel.minHeight, 1e-9));
       vm.useWhole();
       expect((vm.isWhole, vm.chosen), (true, 1));
       vm.useWhole();
@@ -453,7 +503,326 @@ void main() {
     });
   });
 
+  group('이름과 색', () {
+    test('회색은 카키 · 라일락 · 블루가 아니라 밝기로 부른다', () {
+      for (final (hex, name) in const [
+        ('#808080', '그레이'),
+        ('#6E6E6E', '그레이'),
+        ('#8A8C90', '그레이'),
+        ('#C8C8C8', '라이트그레이'),
+        ('#5A5C60', '차콜'),
+        ('#323133', '블랙'),
+        ('#FFFFFF', '화이트'),
+        ('#F2EEE3', '아이보리'),
+        ('#2B3A55', '네이비'),
+        ('#77755C', '카키'),
+        ('', ''),
+      ]) {
+        expect(colorNameOf(hex), name, reason: hex);
+      }
+      // 고르는 동그라미는 저마다 제 이름으로 읽힌다
+      for (final MapEntry(key: name, value: hex) in wishColors.entries) {
+        expect(colorNameOf(hex), name);
+      }
+    });
+
+    test('괄호 안의 덤이나 부츠컷에 속지 않는다', () {
+      for (final (name, category) in const [
+        ('트렌치 코트 (벨트 포함)', '아우터'),
+        ('플리츠 스커트 벨트 세트', '하의'),
+        ('울 코트 + 벨트', '아우터'),
+        ('데님 팬츠 (양말 증정)', '하의'),
+        ('하이라이즈 부츠컷 진', '하의'),
+        ('크롭 진', '하의'),
+        ('레더 코트화', '신발'),
+        ('앵클 부츠', '신발'),
+        ('Silk Blouse', '상의'),
+        ('버킷백', '포인트'),
+        ('레더 벨트', '포인트'),
+        ('[가방]', '포인트'), // 괄호뿐이면 그 안이라도 본다
+      ]) {
+        expect(guessCategory(name), category, reason: name);
+      }
+    });
+
+    test('상품 이름에서 행사 말 · 품번을 빼고, 옷을 말하는 낱말은 남긴다', () {
+      expect(
+        tidyName('[29EDITION X 이리안] WOMAN 넥 워머 루즈핏 부클 니트 [IVORY] / GF8LKP550'),
+        '넥 워머 루즈핏 부클 니트',
+      );
+      expect(
+        tidyName(
+          '무신사 스탠다드(MUSINSA STANDARD) 릴렉스드 베이식 크루 넥 니트 가디건 [블랙] - 사이즈 & 후기',
+        ),
+        '무신사 스탠다드 릴렉스드 베이식 크루 넥 니트 가디건',
+      );
+      final long = tidyName('아주 긴 브랜드 이름 캐시미어 블렌드 케이블 니트 브이넥 슬림핏 플리츠 롱 원피스');
+      expect(long.runes.length, lessThanOrEqualTo(30));
+      expect(long, endsWith('플리츠 롱 원피스'));
+      expect(tidyName('[단독]'), '단독');
+      expect(tidyName('울 니트'), '울 니트');
+      expect(tidyName(''), '');
+    });
+
+    test('긴 이름도 줄이기 전에 종류를 짐작한다', () async {
+      final vm = model(
+        findLink: (_) async => (
+          link: shopLink,
+          image: 'https://img.shop.com/1.jpg',
+          title: '[SET 할인] 캐시미어 블렌드 케이블 니트 브이넥 슬림핏 플리츠 롱 원피스',
+          color: '',
+          price: '',
+          shop: 'shop.com',
+        ),
+      );
+      await vm.openLink(shopLink);
+      final d = vm.drafts.single;
+      expect((d.category, d.warmth), ('원피스', 3));
+      expect(d.name, endsWith('원피스'));
+    });
+  });
+
+  group('흐름 고침', () {
+    test('끝에 붙은 작은 칸도 크기를 바꿀 수 있고, 손대자마자 커지지 않는다', () async {
+      for (final top in [0.0, 0.46, 0.92]) {
+        final vm = model(pieces: [Rect.fromLTWH(0.3, top, 0.08, 0.04)]);
+        await vm.openPicture(photo);
+        for (final corner in const [
+          (left: true, top: true),
+          (left: false, top: true),
+          (left: true, top: false),
+          (left: false, top: false),
+        ]) {
+          vm.resizeFrame(0, corner, const Offset(0.001, 0.001));
+          expect(vm.frames[0].rect.height, closeTo(0.04, 0.003));
+          expect(vm.frames[0].rect.width, closeTo(0.08, 0.003));
+        }
+        vm.resizeFrame(0, (left: false, top: false), const Offset(9, 9));
+        expect(vm.frames[0].rect.bottomRight, const Offset(1, 1));
+        vm.resizeFrame(0, (left: true, top: true), const Offset(-9, -9));
+        expect(vm.frames[0].rect.topLeft, Offset.zero);
+        vm.moveFrame(0, const Offset(0.1, 0.1));
+      }
+    });
+
+    test('칸을 다시 잡아도 적어 둔 이름 · 가격 · 종류가 남는다', () async {
+      final vm = model(pieces: const [Rect.fromLTWH(0, 0, 0.5, 0.5)]);
+      await vm.openPicture(photo);
+      await vm.cut();
+      vm.edit(
+        vm.drafts.single.copyWith(
+          name: '내가 적은 것',
+          price: '12,000원',
+          category: '아우터',
+          categoryByUser: true,
+        ),
+      );
+      await vm.reframe(vm.drafts.single);
+      expect((vm.step, vm.carrying), (WishStep.frame, true));
+      await vm.cut();
+      final d = vm.drafts.single;
+      expect(
+        (d.name, d.price, d.category, vm.touched),
+        ('내가 적은 것', '12,000원', '아우터', true),
+      );
+      // 다른 사진을 올리면 앞의 내용은 붙지 않는다
+      await vm.reframe(d);
+      await vm.openPicture(photo);
+      await vm.cut();
+      expect(vm.drafts.single.price, '');
+    });
+
+    test('링크의 사진을 자를 수 없으면 링크 · 이름 · 가격을 들고 캡처를 부탁한다', () async {
+      var blocked = true;
+      final vm = model(
+        pieces: const [Rect.fromLTWH(0, 0, 0.5, 0.5)],
+        crop: (_, _) async => blocked ? null : photo,
+      );
+      await vm.openLink(shopLink);
+      await vm.reframe(vm.drafts.single);
+      await vm.cut();
+      expect((vm.step, vm.needsShot), (WishStep.start, true));
+      blocked = false;
+      await vm.openPicture(photo);
+      await vm.cut();
+      final d = vm.drafts.single;
+      expect((d.link, d.name, d.price), (shopLink, '울 케이블 니트', '39,000원'));
+    });
+
+    test('링크를 찾는 동안 캡처를 올려도 링크가 붙고, 늦은 답은 화면을 바꾸지 않는다', () async {
+      for (final answered in [false, true]) {
+        final late = Completer<LinkProduct>();
+        final vm = model(
+          findLink: (_) => late.future,
+          pieces: const [Rect.fromLTWH(0, 0, 0.5, 0.5)],
+        );
+        final opening = vm.openLink('이거 어때 $shopLink');
+        await vm.openPicture(photo);
+        if (answered) {
+          late.complete(knit);
+          await opening;
+        }
+        expect(vm.step, WishStep.frame);
+        await vm.cut();
+        final d = vm.drafts.single;
+        expect((d.link, d.name), (shopLink, answered ? '울 케이블 니트' : ''));
+      }
+    });
+
+    test('직접 고른 두께 · 분위기는 이름을 고쳐도 그대로다', () async {
+      final vm = model();
+      await vm.openLink(shopLink);
+      vm.edit(vm.drafts.single.copyWith(warmth: 1, warmthByUser: true));
+      vm.edit(vm.drafts.single.copyWith(look: '포멀', lookByUser: true));
+      vm.edit(vm.drafts.single.copyWith(name: '울 싱글 코트'));
+      final d = vm.drafts.single;
+      expect((d.warmth, d.look, d.category), (1, '포멀', '아우터'));
+    });
+
+    test('사진첩이 안 열려도 링크 찾기는 계속 보인다', () async {
+      final late = Completer<LinkProduct>();
+      final vm = model(findLink: (_) => late.future);
+      final opening = vm.openLink(shopLink);
+      vm.say('사진첩을 열 수 없어요.');
+      expect((vm.busy != null, vm.problem), (true, '사진첩을 열 수 없어요.'));
+      late.complete(knit);
+      await opening;
+      expect(vm.step, WishStep.confirm);
+    });
+
+    test('저장하는 사이에 적은 것은 다시 보낼 때 들어간다', () async {
+      final gate = Completer<void>();
+      final sent = <String>[];
+      final vm = model(
+        save: (i) async {
+          sent.add(i.price);
+          if (sent.length == 1) {
+            await gate.future;
+            throw Exception('끊김');
+          }
+          return i;
+        },
+      );
+      await vm.openLink(shopLink);
+      final saving = vm.saveAll();
+      await Future<void>.delayed(Duration.zero);
+      vm.edit(vm.drafts.single.copyWith(price: '5,000원'));
+      gate.complete();
+      expect(await saving, isFalse);
+      expect(vm.drafts.single.price, '5,000원');
+      await vm.saveAll();
+      expect(sent, ['39,000원', '5,000원']);
+    });
+
+    test('사진 전체를 못 오리면 같은 일을 두 번 하지 않는다', () async {
+      var tries = 0;
+      final vm = model(
+        cutOut: (_) async {
+          tries++;
+          return null;
+        },
+      );
+      await vm.openPicture(photo);
+      vm.useWhole();
+      await vm.cut();
+      expect((tries, vm.drafts.single.sticker), (1, null));
+    });
+  });
+
   group('넣기 화면', () {
+    testWidgets('캡처는 크게 받는다 (작으면 오린 옷이 흐리다)', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      screen(tester, const Size(390, 844));
+      const channel = MethodChannel('codi_palette/photo');
+      Object? asked;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        asked = call.arguments;
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await tester.pumpWidget(host(WishAddScreen(model: model())));
+      await tester.tap(find.text('스크린샷 올리기'));
+      await tester.pumpAndSettle();
+      expect('$asked', contains('1600'));
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('옷을 찾는 동안 뒤로 가도 다른 사진을 고를 수 있다', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      screen(tester, const Size(390, 844));
+      var picked = 0;
+      final vm = WishViewModel(
+        findLink: (_) async => knit,
+        findPieces: (_) => Completer<List<Rect>>().future, // 끝나지 않는다
+        crop: (_, _) async => photo,
+        cutOut: (_) async => sticker,
+        readColor: (_) async => null,
+        shrink: (_) async => null,
+        save: (i) async => i,
+      );
+      await tester.pumpWidget(
+        host(
+          WishAddScreen(
+            model: vm,
+            pick: ({required camera}) async {
+              picked++;
+              return photo;
+            },
+          ),
+        ),
+      );
+      for (var n = 1; n <= 2; n++) {
+        await tester.tap(find.text('스크린샷 올리기'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect((picked, vm.step), (n, WishStep.frame));
+        await tester.binding.handlePopRoute();
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('여러 벌: 안 고른 옷이 몇 벌인지 말하고 그 옷으로 데려간다', (tester) async {
+      screen(tester, const Size(390, 600));
+      final sent = <Item>[];
+      final vm = model(
+        pieces: [
+          for (var n = 0; n < 5; n++) Rect.fromLTWH(0.1, n * 0.2, 0.5, 0.15),
+        ],
+        save: (i) async {
+          sent.add(i);
+          return i;
+        },
+      );
+      await tester.pumpWidget(host(WishAddScreen(model: vm)));
+      await vm.openPicture(photo);
+      for (var n = 0; n < 5; n++) {
+        vm.tapFrame(n);
+      }
+      await vm.cut();
+      for (final d in vm.drafts.take(4)) {
+        vm.edit(d.copyWith(category: '상의', categoryByUser: true));
+      }
+      final handle = tester.ensureSemantics();
+      await tester.pumpAndSettle();
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      handle.dispose();
+      final last = find.byKey(Key('wish-name-${vm.drafts.last.id}'));
+      expect(tester.getTopLeft(last).dy, greaterThan(600));
+      await tester.tap(find.text('종류 1개만 골라 주세요'));
+      await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+      expect(tester.getTopLeft(last).dy, lessThan(500));
+      expect(find.text('종류를 골라 주세요'), findsOneWidget);
+    });
+
     testWidgets('캡처 → 칸 → 확인 → 항아리에 넣기', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       screen(tester, const Size(390, 844));
@@ -471,9 +840,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('스크린샷 올리기'));
       await tester.pumpAndSettle();
+      expect(find.text('옷을 눌러 주세요'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('옷 칸 1'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('오리기'));
       await tester.pumpAndSettle();
-      expect(find.text('옷 종류를 골라 주세요'), findsOneWidget);
+      // 종류를 안 고르고 누르면 무엇이 남았는지 짚어 준다
+      expect(find.text('종류를 골라 주세요'), findsNothing);
+      await tester.tap(find.text('옷 종류를 골라 주세요'));
+      await tester.pumpAndSettle();
+      expect(find.text('종류를 골라 주세요'), findsOneWidget);
+      expect(back, isNull);
       await tester.tap(find.widgetWithText(ChoiceChip, '아우터'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('항아리에 넣기'));
@@ -498,6 +875,7 @@ void main() {
       final vm = model();
       await tester.pumpWidget(host(WishAddScreen(model: vm)));
       await vm.openPicture(photo);
+      vm.tapFrame(0);
       await tester.pumpAndSettle();
       final before = vm.frames[0].rect;
       await tester.drag(
@@ -570,6 +948,22 @@ void main() {
         vm.tapFrame(1);
         await vm.cut();
         await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        vm.back();
+        vm.tapFrame(0);
+        await vm.cut();
+        await tester.pumpAndSettle();
+        expect(vm.drafts.length, 2);
+        expect(tester.takeException(), isNull);
+        for (final d in vm.drafts) {
+          await tester.ensureVisible(find.text('더 적기').first);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('더 적기').first);
+          await tester.pumpAndSettle();
+          vm.edit(d.copyWith(price: '1원'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('상품 링크 (선택)'), findsNWidgets(2));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(host(jarPage(wishesOf(20))));
         await tester.pumpAndSettle();
@@ -658,6 +1052,39 @@ void main() {
       await tester.pump();
       expect(copied, shopLink);
       expect(find.textContaining('링크를 복사했어요'), findsOneWidget);
+    });
+
+    testWidgets('여는 중에 또 눌러도 상품 페이지는 한 번만 열린다', (tester) async {
+      screen(tester, const Size(390, 3000));
+      var opened = 0;
+      final gate = Completer<bool>();
+      await open(
+        tester,
+        openLink: (_) {
+          opened++;
+          return gate.future;
+        },
+      );
+      await tester.tap(find.text('상품 페이지 열기'));
+      await tester.pump();
+      await tester.tap(find.text('상품 페이지 열기'));
+      await tester.pump();
+      expect(opened, 1);
+      gate.complete(true);
+      await tester.pump();
+      await tester.tap(find.text('상품 페이지 열기'));
+      expect(opened, 2);
+    });
+
+    testWidgets('폰 첫 화면에서 상품 페이지와 샀어요가 모두 보인다', (tester) async {
+      screen(tester, const Size(390, 844));
+      await open(tester);
+      final bought = tester.getRect(find.text('샀어요'));
+      expect(bought.bottom, lessThan(844));
+      expect(
+        tester.getRect(find.text('상품 페이지 열기')).bottom,
+        lessThan(bought.top),
+      );
     });
 
     testWidgets('샀어요 → 옷장으로, 안 살래요 → 확인하고 지운다', (tester) async {

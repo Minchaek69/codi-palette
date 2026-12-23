@@ -1,6 +1,7 @@
 // ViewModel — 위시 항아리에 옷을 넣는 흐름. 화면(WishAddScreen)은 읽기만 하고, 바꾸기는 여기 메서드로.
 //   고르기(start) → 캡처에서 옷 칸 잡기(frame) → 한 벌씩 확인(confirm) → 저장
 //   링크는 사진을 바로 찾으면 확인으로 가고, 막힌 쇼핑몰이면 링크만 챙겨 두고 캡처를 부탁한다.
+import 'dart:math' as math;
 import 'dart:ui' show Color, Offset, Rect;
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,8 @@ class WishDraft {
     this.warmth = 2,
     this.look = '캐주얼',
     this.categoryByUser = false,
+    this.warmthByUser = false,
+    this.lookByUser = false,
   });
 
   final int id; // 화면이 칸을 구분하는 번호 (서버 id가 아니다)
@@ -39,7 +42,11 @@ class WishDraft {
   final String price;
   final int warmth;
   final String look;
-  final bool categoryByUser; // 직접 고른 종류는 이름을 고쳐도 바꾸지 않는다
+
+  // 직접 고른 것은 이름을 고쳐도 바꾸지 않는다
+  final bool categoryByUser;
+  final bool warmthByUser;
+  final bool lookByUser;
 
   String get shown => asSticker ? sticker ?? image : image;
   String get autoName =>
@@ -68,6 +75,8 @@ class WishDraft {
     int? warmth,
     String? look,
     bool? categoryByUser,
+    bool? warmthByUser,
+    bool? lookByUser,
   }) => WishDraft(
     id: id,
     image: image,
@@ -81,6 +90,21 @@ class WishDraft {
     warmth: warmth ?? this.warmth,
     look: look ?? this.look,
     categoryByUser: categoryByUser ?? this.categoryByUser,
+    warmthByUser: warmthByUser ?? this.warmthByUser,
+    lookByUser: lookByUser ?? this.lookByUser,
+  );
+
+  /// 다시 오린 사진에, 앞에서 [old]에 적어 둔 내용을 옮긴다
+  WishDraft withWordsOf(WishDraft old) => copyWith(
+    name: old.name,
+    category: old.category,
+    link: old.link,
+    price: old.price,
+    warmth: old.warmth,
+    look: old.look,
+    categoryByUser: old.categoryByUser,
+    warmthByUser: old.warmthByUser,
+    lookByUser: old.lookByUser,
   );
 }
 
@@ -139,8 +163,12 @@ class WishViewModel extends ChangeNotifier {
   List<WishDraft> _drafts = const [];
   List<WishDraft> get drafts => List.unmodifiable(_drafts);
 
-  /// 모두 종류를 골라 저장할 수 있는지
-  bool get ready => _drafts.every((d) => d.category.isNotEmpty);
+  /// 아직 종류를 고르지 않은 옷 — 하나도 없어야 저장할 수 있다
+  List<WishDraft> get missing => [
+    for (final d in _drafts)
+      if (d.category.isEmpty) d,
+  ];
+  bool get ready => missing.isEmpty;
 
   final List<Item> _saved = [];
   List<Item> get saved => List.unmodifiable(_saved);
@@ -148,11 +176,16 @@ class WishViewModel extends ChangeNotifier {
   bool _touched = false; // 확인 단계에서 손으로 고친 것이 있는지
   bool get touched => _touched;
 
+  Uri? _searching; // 지금 찾고 있는 링크 — 기다리다 캡처를 올려도 잃지 않는다
+  int _late = -1; // 그렇게 밀려난 찾기의 번호. 답이 오면 이름 · 가격만 받는다
+  WishDraft? _carry; // 칸을 다시 잡는 동안 들고 있는, 적어 둔 내용
+  bool get carrying => _carry != null;
+
   int _turn = 0; // 몇 번째 일인지 — 늦게 끝난 옛 일은 버린다
   int _nextId = 0;
 
-  /// 가장 작은 칸 (사진에 대한 비율)
-  static const minSide = 0.1;
+  /// 가장 작은 칸 (사진에 대한 비율). 캡처는 세로로 길어 높이는 더 작아도 된다
+  static const minWidth = 0.1, minHeight = 0.05;
   static const _whole = Rect.fromLTWH(0, 0, 1, 1);
   static const _middle = Rect.fromLTWH(0.18, 0.24, 0.64, 0.46);
 
@@ -160,10 +193,12 @@ class WishViewModel extends ChangeNotifier {
   Future<void> openLink(String text) async {
     if (_busy != null || text.trim().isEmpty) return;
     final turn = ++_turn;
+    _searching = LinkProductRepository.linkIn(text);
     _set(busy: '상품을 찾는 중…');
     try {
       final found = await findLink(text);
-      if (turn != _turn) return;
+      if (turn != _turn) return _arrivedLate(turn, found);
+      _searching = null;
       _found = found;
       if (found.image.isEmpty) return _set();
       _set(busy: '옷만 오리는 중…');
@@ -171,21 +206,49 @@ class WishViewModel extends ChangeNotifier {
       if (turn != _turn) return;
       _confirm([draft]);
     } on LinkBlocked catch (e) {
-      if (turn != _turn) return;
+      if (turn != _turn) return _arrivedLate(turn, e.found);
       _found = e.found;
-      _set(problem: e.message);
+      // 다음 할 일(캡처)은 화면의 제목이 말하므로 여기서는 까닭만 짧게
+      _fail(
+        e.message == LinkBlocked(e.found).message
+            ? '${e.shop} 사진은 바로 가져올 수 없어요.'
+            : e.message,
+      );
     } on FormatException catch (e) {
-      if (turn == _turn) _set(problem: e.message);
+      if (turn == _turn) _fail(e.message);
     } catch (_) {
       if (turn == _turn) {
-        _set(problem: '링크를 열지 못했어요. 연결을 확인하거나 상품 화면을 캡처해서 올려 주세요.');
+        _fail('링크를 열지 못했어요. 연결을 확인하거나 상품 화면을 캡처해서 올려 주세요.');
       }
     }
   }
 
+  void _fail(String problem) {
+    _searching = null;
+    _set(problem: problem);
+  }
+
+  /// 기다리다 캡처를 올린 뒤에 온 답 — 화면은 그대로 두고 링크 · 이름 · 가격만 챙긴다
+  void _arrivedLate(int turn, LinkProduct found) {
+    if (turn != _late) return;
+    _late = -1;
+    _found = _withoutImage(found);
+    notifyListeners();
+  }
+
+  static LinkProduct _withoutImage(LinkProduct p) => (
+    link: p.link,
+    image: '',
+    title: p.title,
+    color: p.color,
+    price: p.price,
+    shop: p.shop,
+  );
+
   /// 챙겨 둔 링크를 버리고 처음부터
   void forgetLink() {
     _turn++;
+    _late = -1;
     _found = null;
     _set();
   }
@@ -194,14 +257,35 @@ class WishViewModel extends ChangeNotifier {
   void cancel() {
     if (_saving) return;
     _turn++;
+    _searching = null;
     _set();
   }
 
-  /// 사진첩 · 카메라가 알려 준 문제
-  void say(String problem) => _set(problem: problem);
+  /// 사진첩 · 카메라가 알려 준 문제. 하던 일(링크 찾기)은 그대로 이어진다
+  void say(String problem) {
+    _problem = problem;
+    notifyListeners();
+  }
 
   // ── 캡처 → 칸 ──
-  Future<void> openPicture(String image) async {
+  Future<void> openPicture(String image) {
+    _carry = null; // 다른 사진이면 앞에서 적은 내용은 그 옷의 것이 아니다
+    return _frameOn(image);
+  }
+
+  Future<void> _frameOn(String image) async {
+    if (_searching case final link?) {
+      _late = _turn;
+      _searching = null;
+      _found = (
+        link: '$link',
+        image: '',
+        title: '',
+        color: '',
+        price: '',
+        shop: link.host,
+      );
+    }
     final turn = ++_turn;
     _picture = image;
     _frames = const [];
@@ -221,8 +305,10 @@ class WishViewModel extends ChangeNotifier {
       _active = 0;
       return _set(problem: '옷을 바로 찾지 못했어요. 칸을 옮겨 옷에 맞춰 주세요.');
     }
-    _frames = [for (final (n, r) in pieces.indexed) (rect: r, on: n == 0)];
-    _active = 0;
+    // 하나뿐이면 골라 두고, 여럿이면 갖고 싶은 옷을 직접 누르게 한다
+    final only = pieces.length == 1;
+    _frames = [for (final r in pieces) (rect: r, on: only)];
+    _active = only ? 0 : -1;
     _set();
   }
 
@@ -271,8 +357,8 @@ class WishViewModel extends ChangeNotifier {
   void moveFrame(int n, Offset by) {
     final r = _frames[n].rect;
     final to = Offset(
-      (r.left + by.dx).clamp(0.0, 1 - r.width),
-      (r.top + by.dy).clamp(0.0, 1 - r.height),
+      (r.left + by.dx).clamp(0.0, math.max(0.0, 1 - r.width)),
+      (r.top + by.dy).clamp(0.0, math.max(0.0, 1 - r.height)),
     );
     _replace(n, (rect: to & r.size, on: true));
     notifyListeners();
@@ -281,14 +367,17 @@ class WishViewModel extends ChangeNotifier {
   /// 모서리를 끈다. [corner]는 (왼쪽인지, 위인지)
   void resizeFrame(int n, ({bool left, bool top}) corner, Offset by) {
     final r = _frames[n].rect;
-    double low(double v, double far) => v.clamp(0.0, far - minSide);
-    double high(double v, double near) => v.clamp(near + minSide, 1.0);
+    // 찾아 준 칸이 이미 그보다 작으면 지금 크기까지만 줄인다 (손대자마자 커지지 않게)
+    final minW = math.min(minWidth, r.width);
+    final minH = math.min(minHeight, r.height);
+    double low(double v, double most) => v.clamp(0.0, math.max(0.0, most));
+    double high(double v, double least) => v.clamp(least, math.max(least, 1.0));
     _replace(n, (
       rect: Rect.fromLTRB(
-        corner.left ? low(r.left + by.dx, r.right) : r.left,
-        corner.top ? low(r.top + by.dy, r.bottom) : r.top,
-        corner.left ? r.right : high(r.right + by.dx, r.left),
-        corner.top ? r.bottom : high(r.bottom + by.dy, r.top),
+        corner.left ? low(r.left + by.dx, r.right - minW) : r.left,
+        corner.top ? low(r.top + by.dy, r.bottom - minH) : r.top,
+        corner.left ? r.right : high(r.right + by.dx, r.left + minW),
+        corner.top ? r.bottom : high(r.bottom + by.dy, r.top + minH),
       ),
       on: true,
     ));
@@ -299,7 +388,7 @@ class WishViewModel extends ChangeNotifier {
       _frames = [for (final (i, old) in _frames.indexed) i == n ? f : old];
 
   static Rect _fit(Rect r) {
-    final w = r.width.clamp(minSide, 1.0), h = r.height.clamp(minSide, 1.0);
+    final w = r.width.clamp(minWidth, 1.0), h = r.height.clamp(minHeight, 1.0);
     return Rect.fromLTWH(
       r.left.clamp(0.0, 1 - w),
       r.top.clamp(0.0, 1 - h),
@@ -330,7 +419,9 @@ class WishViewModel extends ChangeNotifier {
       if (turn != _turn) return;
       // 옷이 칸에 꽉 차면 바탕이 안 보여 못 오린다 → 조금 넓게 잘라 한 번 더 해 본다
       if (draft.sticker == null) {
-        final wide = await _part(r.inflate(0.03).intersect(_whole));
+        final more = r.inflate(0.03).intersect(_whole);
+        // 이미 사진 전체라 더 넓힐 수 없으면 같은 일을 두 번 하지 않는다
+        final wide = more == r ? null : await _part(more);
         final again = wide == null
             ? null
             : await _draftOf(wide, total: rects.length);
@@ -339,13 +430,44 @@ class WishViewModel extends ChangeNotifier {
       }
       made.add(draft);
     }
-    if (made.isEmpty) {
-      return _set(problem: '이 사진은 자를 수 없어요. 화면을 캡처해서 올려 주세요.');
+    if (made.isEmpty) return _noPiece();
+    if (_carry case final old? when made.length == 1) {
+      _confirm([made.single.withWordsOf(old)]);
+      _touched = true;
+    } else {
+      _confirm(made);
     }
-    _confirm(made);
     if (made.length < rects.length) {
       _set(problem: '${rects.length - made.length}칸은 자르지 못했어요.');
     }
+  }
+
+  /// 한 칸도 자르지 못했다. 링크의 사진이 막힌 것이면 링크 · 이름 · 가격은 들고 캡처를 부탁한다
+  void _noPiece() {
+    final f = _found;
+    if (f == null || f.image != _picture) {
+      return _set(problem: '이 사진은 자를 수 없어요. 화면을 캡처해서 올려 주세요.');
+    }
+    final old = _carry;
+    _found = (
+      link: old?.link ?? f.link,
+      image: '',
+      title: old?.name ?? f.title,
+      color: f.color,
+      price: old?.price ?? f.price,
+      shop: f.shop,
+    );
+    _carry = null;
+    _toStart();
+    _set(problem: '이 사진은 가게가 막아 두어 자를 수 없어요.');
+  }
+
+  void _toStart() {
+    _step = WishStep.start;
+    _picture = '';
+    _frames = const [];
+    _active = -1;
+    _drafts = const [];
   }
 
   /// 캡처의 한 부분. 자를 수 없으면 null
@@ -359,6 +481,7 @@ class WishViewModel extends ChangeNotifier {
 
   void _confirm(List<WishDraft> drafts) {
     _drafts = drafts;
+    _carry = null;
     _touched = false;
     _step = WishStep.confirm;
     _set();
@@ -381,45 +504,46 @@ class WishViewModel extends ChangeNotifier {
     }
     final f = _found;
     // 여러 벌이면 어느 옷의 이름 · 가격인지 모르므로 링크만 같이 넣는다
-    final name = total == 1 ? _shorten(f?.title ?? '') : '';
+    final title = total == 1 ? f?.title ?? '' : '';
     return WishDraft(
       id: _nextId++,
       image: image,
       sticker: sticker,
-      name: name,
-      category: guessCategory(name) ?? '',
+      name: tidyName(title),
+      // 짐작은 줄이기 전의 이름으로 한다 — 옷 이름은 끝의 말이 종류다
+      category: guessCategory(title) ?? '',
       hex: hex ?? (total == 1 ? f?.color : null) ?? '',
       link: f?.link ?? '',
       price: total == 1 ? f?.price ?? '' : '',
-      warmth: guessWarmth(name),
-      look: guessLook(name),
+      warmth: guessWarmth(title),
+      look: guessLook(title),
     );
   }
 
-  /// 이름 칸의 한도(30자)에 맞춘다
-  static String _shorten(String s) =>
-      String.fromCharCodes(s.trim().runes.take(30)).trim();
-
-  /// 링크 사진에 옷이 여럿이거나 사람이 있을 때 — 그 사진 위에서 칸을 직접 잡는다
-  Future<void> reframe(WishDraft d) => openPicture(d.image);
+  /// 칸을 다시 잡는다 (사진에 옷이 여럿이거나 사람이 있을 때). 적어 둔 내용은 다시 오린 옷으로 옮긴다
+  Future<void> reframe(WishDraft d) async {
+    _carry = _touched ? d : null;
+    if (_picture.isEmpty) return _frameOn(d.image); // 링크로 찾은 사진
+    _turn++;
+    _step = WishStep.frame;
+    _drafts = const [];
+    _set();
+  }
 
   // ── 확인 ──
   void edit(WishDraft d) {
     final n = _drafts.indexWhere((old) => old.id == d.id);
     if (n < 0) return;
     final old = _drafts[n];
-    var next = d;
-    if (d.name != old.name) {
-      // 이름을 적으면 종류 · 두께 · 분위기를 같이 짐작한다 (직접 고른 종류는 그대로)
-      final guess = guessCategory(d.name);
-      if (guess != null && !d.categoryByUser) {
-        next = next.copyWith(
-          category: guess,
-          warmth: guessWarmth(d.name),
-          look: guessLook(d.name),
-        );
-      }
-    }
+    // 이름을 적으면 종류 · 두께 · 분위기를 같이 짐작한다 (직접 고른 것은 그대로)
+    final kind = d.name == old.name ? null : guessCategory(d.name);
+    final next = kind == null
+        ? d
+        : d.copyWith(
+            category: d.categoryByUser ? null : kind,
+            warmth: d.warmthByUser ? null : guessWarmth(d.name),
+            look: d.lookByUser ? null : guessLook(d.name),
+          );
     _touched = true;
     _drafts = [for (final (i, o) in _drafts.indexed) i == n ? next : o];
     notifyListeners();
@@ -438,14 +562,14 @@ class WishViewModel extends ChangeNotifier {
   bool back() {
     if (_step == WishStep.start) return false;
     _turn++;
-    _step = _step == WishStep.confirm && _picture.isNotEmpty
-        ? WishStep.frame
-        : WishStep.start;
-    if (_step == WishStep.start) {
-      _picture = '';
+    _carry = null;
+    if (_step == WishStep.confirm && _picture.isNotEmpty) {
+      _step = WishStep.frame;
+      _drafts = const [];
+    } else {
+      _toStart();
       if (!needsShot) _found = null; // 다음 사진에 앞 상품의 이름이 붙지 않게
     }
-    _drafts = const [];
     _set();
     return true;
   }
@@ -456,20 +580,25 @@ class WishViewModel extends ChangeNotifier {
     if (_saving || _busy != null || _drafts.isEmpty || !ready) return false;
     _saving = true;
     final all = _drafts;
-    final failed = <WishDraft>[];
+    final failed = <int>{};
     for (final (n, d) in all.indexed) {
       _set(
         busy: all.length == 1
             ? '항아리에 넣는 중…'
             : '항아리에 넣는 중… ${n + 1}/${all.length}',
       );
+      // 저장하는 사이에 고친 것이 있으면 고친 대로 보낸다
+      final now = _drafts.firstWhere((o) => o.id == d.id, orElse: () => d);
       try {
-        _saved.add(await save(await _light(d)));
+        _saved.add(await save(await _light(now)));
       } catch (_) {
-        failed.add(d);
+        failed.add(d.id);
       }
     }
-    _drafts = failed;
+    _drafts = [
+      for (final d in _drafts)
+        if (failed.contains(d.id)) d,
+    ];
     _saving = false;
     _set(
       problem: failed.isEmpty
@@ -513,29 +642,41 @@ class WishViewModel extends ChangeNotifier {
 final _kinds = {
   '상의': RegExp(
     r'티셔츠|반팔|긴팔|셔츠|남방|블라우스|니트 ?(?:조끼|베스트)?|스웨터|맨투맨|후드티?|후디|민소매|나시|'
-    r'폴로|크롭탑|shirt|\btee\b|knit|sweater|hoodie|\btop\b',
+    r'폴로|크롭탑|shirt|blouse|\btee\b|knit|sweater|hood(?:ie|y)|\btop\b',
   ),
   '아우터': RegExp(
-    r'코트|자켓|재킷|점퍼|패딩|블레이저|집업|가디건|카디건|바람막이|플리스|후리스|야상|무스탕|블루종|'
-    r'아노락|조끼|베스트|coat|jacket|parka|blazer|cardigan',
+    r'코트(?!화)|자켓|재킷|점퍼|패딩|블레이저|집업|가디건|카디건|바람막이|플리스|후리스|야상|무스탕|블루종|'
+    r'아노락|조끼|베스트|아우터|coat|jacket|jumper|parka|blazer|cardigan|\bouter\b',
   ),
   '하의': RegExp(
-    r'바지|팬츠|슬랙스|데님|청바지|치마|스커트|쇼츠|레깅스|조거|카고|pants|jeans|skirt|shorts|trousers',
+    r'바지|팬츠|슬랙스|데님|청바지|부츠컷|치마|스커트|쇼츠|레깅스|조거|카고|'
+    r'(?:^|\s|핏|컷|롭|드|니|흑|청|랙)진(?=\s|$)|pants|jeans|skirt|shorts|trousers|slacks',
   ),
   '원피스': RegExp(r'원피스|드레스|오버올|점프수트|\bdress'),
   '신발': RegExp(
-    r'신발|운동화|스니커즈|구두|로퍼|부츠|샌들|슬리퍼|뮬|힐|플랫|러닝화|워커|메리제인|shoes|sneakers|'
-    r'boots|loafer',
+    r'신발|운동화|코트화|스니커즈|구두|로퍼|부츠(?!컷)|샌들|슬리퍼|뮬|펌프스|힐(?!링)|플랫|러닝화|워커|메리제인|'
+    r'shoes|sneakers|boots|loafer',
   ),
   '포인트': RegExp(
-    r'가방|백팩|토트|숄더백|크로스백|에코백|미니백|모자|볼캡|비니|버킷햇|머플러|목도리|스카프|벨트|'
+    r'가방|백팩|토트|[가-힣]백(?=\s|$)|모자|볼캡|비니|버킷햇|머플러|목도리|스카프|벨트|'
     r'양말|장갑|안경|선글라스|시계|목걸이|귀걸이|반지|\bbag\b|\bcap\b|beanie|\bbelt|scarf',
   ),
 };
 
-/// 옷 이름은 끝의 말이 종류다 (니트 가디건 → 아우터, 데님 셔츠 → 상의). 모르면 null
-String? guessCategory(String name) {
-  final low = name.toLowerCase();
+final _brackets = RegExp(r'\[[^\]]*\]|\([^)]*\)|【[^】]*】');
+
+/// 괄호 안과 '벨트 세트' · '+ 벨트' 같은 덤은 옷의 종류가 아니다
+String _bare(String name) {
+  final low = name.toLowerCase().replaceAll(_brackets, ' ');
+  final main = low
+      .replaceAll(RegExp(r'\S*(벨트|양말|스카프|머플러)\s*(세트|포함|증정)'), ' ')
+      .replaceFirst(RegExp(r'\s\+\s*(벨트|양말|스카프|머플러).*$'), ' ')
+      .trim();
+  return main.isEmpty ? low.trim() : main;
+}
+
+/// 이름에서 마지막으로 나온 종류와, 그 말이 끝나는 곳
+(String?, int) _lastKind(String low) {
   String? found;
   var end = 0;
   for (final MapEntry(key: category, value: words) in _kinds.entries) {
@@ -543,7 +684,46 @@ String? guessCategory(String name) {
       if (m.end > end) (found, end) = (category, m.end);
     }
   }
-  return found;
+  return (found, end);
+}
+
+/// 옷 이름은 끝의 말이 종류다 (니트 가디건 → 아우터, 데님 셔츠 → 상의). 모르면 null
+String? guessCategory(String name) =>
+    _lastKind(_bare(name)).$1 ?? _lastKind(name.toLowerCase()).$1;
+
+/// 쇼핑몰의 상품 이름을 옷장에 어울리는 이름으로 — 행사 말 · 품번 · 성별을 빼고 [max]자에 맞춘다
+String tidyName(String title, {int max = 30}) {
+  final all = title.trim();
+  var name = all
+      .replaceAll(_brackets, ' ')
+      .replaceFirst(RegExp(r'\s*/\s*(?=\S*\d)[A-Za-z0-9_-]{4,}\s*$'), ' ')
+      .replaceAll(
+        RegExp(
+          r'(^|\s)(woman|women|man|men|unisex|남녀 ?공용|남여공용|공용)(?=\s|$)',
+          caseSensitive: false,
+        ),
+        ' ',
+      );
+  // ' - 사이즈 & 후기' · ' | 무신사' 같은 꼬리말. 옷 이름이 뒤에 있으면 그대로 둔다
+  final tail = RegExp(r'\s[-|–]\s[^-|–]*$').firstMatch(name);
+  if (tail != null &&
+      guessCategory(tail[0]!) == null &&
+      name.substring(0, tail.start).trim().isNotEmpty) {
+    name = name.substring(0, tail.start);
+  }
+  name = name.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (name.isEmpty) {
+    name = all.replaceAll(RegExp(r'[\[\]()【】]'), ' ').trim();
+  }
+  // 길면 낱말째로 뺀다 — 종류를 말하는 낱말이 남도록 앞(브랜드)부터
+  final kind = guessCategory(name);
+  final words = name.split(' ');
+  while (words.length > 1 && words.join(' ').runes.length > max) {
+    guessCategory(words.skip(1).join(' ')) == kind
+        ? words.removeAt(0)
+        : words.removeLast();
+  }
+  return String.fromCharCodes(words.join(' ').runes.take(max)).trim();
 }
 
 /// 두께 1 얇음 · 2 보통 · 3 두꺼움
@@ -571,9 +751,10 @@ String guessLook(String name) {
 /// 이름에 쓸 색 말 — 옷에 흔한 색 가운데 가장 가까운 것. 색을 모르면 ''
 const wishColors = {
   '화이트': '#F7F7F5',
+  '라이트그레이': '#CFD1D4',
   '아이보리': '#F2EEE3',
   '베이지': '#DDD0BA',
-  '그레이': '#A9ACB1',
+  '그레이': '#8B8E93',
   '차콜': '#45484D',
   '블랙': '#1C1D1F',
   '네이비': '#2B3A55',
@@ -595,6 +776,19 @@ const wishColors = {
 String colorNameOf(String hex) {
   if (hex.isEmpty) return '';
   final to = swatchOf(hex);
+  // 색기가 거의 없으면 밝기로만 고른다 — 가까운 색을 찾으면 회색이 카키 · 라일락이 된다
+  final rgb = [to.r * 255, to.g * 255, to.b * 255];
+  final (light, dark) = (rgb.reduce(math.max), rgb.reduce(math.min));
+  // 아주 밝은 색은 조금만 노래도 아이보리로 보인다
+  if (light - dark <= (dark > 225 ? 8 : 14)) {
+    return switch ((light + dark) / 2) {
+      >= 236 => '화이트',
+      >= 186 => '라이트그레이',
+      >= 104 => '그레이',
+      >= 56 => '차콜',
+      _ => '블랙',
+    };
+  }
   return wishColors.entries
       .reduce(
         (a, b) =>

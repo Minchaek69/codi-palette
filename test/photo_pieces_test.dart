@@ -44,6 +44,22 @@ void _text(Canvas c, double x, double y, double width, [double size = 28]) {
   }
 }
 
+/// 방 · 모델 사진 대신 쓰는 어수선한 그림
+void _busy(Canvas c, Rect area, [int bits = 900]) {
+  final random = Random(3);
+  c.save();
+  c.clipRect(area);
+  for (var i = 0; i < bits; i++) {
+    final at = Offset(
+      area.left + random.nextDouble() * area.width,
+      area.top + random.nextDouble() * area.height,
+    );
+    final color = Color(0xFF000000 | random.nextInt(0xFFFFFF));
+    _box(c, Rect.fromCenter(center: at, width: 70, height: 50), color);
+  }
+  c.restore();
+}
+
 /// [area] 안에 꽉 차게 그리고, 그린 자리를 돌려준다
 Rect _put(Canvas c, Image im, Rect area) {
   final k = min(area.width / im.width, area.height / im.height);
@@ -150,21 +166,101 @@ void main() {
 
   test('바탕이 복잡한 사진(방 · 모델)은 사진 전체를 권한다', () async {
     const picture = Rect.fromLTWH(0, 170, _w, 740);
-    final random = Random(3);
-    final shot = await _screen((c) {
-      c.save();
-      c.clipRect(picture);
-      for (var i = 0; i < 900; i++) {
-        final at = Offset(
-          random.nextDouble() * _w,
-          170 + random.nextDouble() * 740,
-        );
-        final color = Color(0xFF000000 | random.nextInt(0xFFFFFF));
-        _box(c, Rect.fromCenter(center: at, width: 70, height: 50), color);
-      }
-      c.restore();
-    });
+    final shot = await _screen((c) => _busy(c, picture));
     _expectPieces(await findPieces(shot), [picture]);
+  });
+
+  test('복잡한 사진보다 단순한 바탕의 옷을 먼저 권한다', () async {
+    final im = await _garment('ts045');
+    const busy = Rect.fromLTWH(0, 170, 369, 560);
+    late Rect at;
+    final shot = await _screen((c) {
+      _busy(c, busy);
+      at = _put(c, im, const Rect.fromLTWH(395, 260, 320, 380));
+    });
+    final got = await findPieces(shot);
+    _expectPieces(got, [at, busy]);
+    expect(got.first.left, greaterThan(0.45)); // 작아도 단순한 쪽이 먼저
+  });
+
+  test('사진 위에 붙은 배너는 떼고 사진만 권한다', () async {
+    const banner = Rect.fromLTWH(0, 100, _w, 230);
+    const picture = Rect.fromLTWH(0, 330, _w, 740);
+    final shot = await _screen((c) {
+      _busy(c, picture);
+      _busy(c, banner);
+      _box(c, banner, const Color(0xD9101010));
+      _text(c, 200, 190, 340, 40);
+    }, infoAt: 1100);
+    final got = await findPieces(shot);
+    _expectPieces(got, [picture]);
+    expect(got.single.top * _h, closeTo(330, 8)); // 배너가 섞이지 않았다
+  });
+
+  test('로고 · 색상 견본 줄 · 떠 있는 말풍선은 옷이 아니다', () async {
+    final im = await _garment('ow002');
+    void extras(Canvas c) {
+      // 작은 로고 카드
+      _box(c, const Rect.fromLTWH(30, 150, 140, 80), const Color(0xFFE4E4E4));
+      _box(c, const Rect.fromLTWH(50, 168, 44, 44), const Color(0xFF1B1B1B));
+      _box(c, const Rect.fromLTWH(104, 168, 44, 44), const Color(0xFFC8102E));
+      // 색상 견본 줄과 그 위에 겹친 알림
+      for (var k = 0; k < 5; k++) {
+        _busy(c, Rect.fromLTWH(24 + k * 94, 1140, 84, 90), 40);
+      }
+      _box(c, const Rect.fromLTWH(14, 1220, 710, 96), const Color(0xFFE9E9EB));
+      _text(c, 40, 1250, 420, 26);
+      // 화면 아래에 뜬 말풍선
+      _box(
+        c,
+        const Rect.fromLTWH(180, 1380, 400, 84),
+        const Color(0xFFEDEDED),
+        42,
+      );
+      _box(
+        c,
+        const Rect.fromLTWH(188, 1388, 68, 68),
+        const Color(0xFF262626),
+        34,
+      );
+      _text(c, 280, 1408, 260, 26);
+    }
+
+    expect(await findPieces(await _screen(extras)), isEmpty);
+    late Rect at;
+    final shot = await _screen((c) {
+      at = _put(c, im, const Rect.fromLTWH(100, 260, 540, 620));
+      extras(c);
+    });
+    _expectPieces(await findPieces(shot), [at]);
+  });
+
+  test('옷만 놓은 상품 사진을 알아본다', () async {
+    final im = await _garment('ow002');
+    Future<String> photo(void Function(Canvas c) draw) {
+      final recorder = PictureRecorder();
+      final c = Canvas(recorder);
+      _box(c, const Rect.fromLTWH(0, 0, 600, 700), _grey);
+      draw(c);
+      return _png(recorder, 600, 700);
+    }
+
+    const middle = Rect.fromLTWH(90, 110, 420, 480);
+    expect(await isPlainShot(await photo((c) => _put(c, im, middle))), isTrue);
+    for (final draw in <void Function(Canvas)>[
+      (c) => _busy(c, const Rect.fromLTWH(0, 0, 600, 700)),
+      // 아래가 잘린 사람처럼 변에 닿은 것
+      (c) => _box(
+        c,
+        const Rect.fromLTWH(170, 80, 260, 620),
+        const Color(0xFF445566),
+      ),
+      (c) => _text(c, 60, 300, 480), // 글자뿐
+      (c) {}, // 빈 사진
+    ]) {
+      expect(await isPlainShot(await photo(draw)), isFalse);
+    }
+    expect(await isPlainShot('data:image/png;base64,AAAA'), isFalse);
   });
 
   test('글자 · 버튼뿐인 화면과 깨진 사진은 빈 목록', () async {

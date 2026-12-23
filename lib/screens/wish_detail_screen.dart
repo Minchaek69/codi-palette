@@ -16,7 +16,8 @@ import '../widgets/collage.dart';
 import '../widgets/garment.dart';
 import '../widgets/motion.dart';
 import '../widgets/paper_bits.dart';
-import '../widgets/wish_jar.dart' show isPlainPhoto, photoAspect;
+import '../widgets/wish_jar.dart'
+    show WishBar, WishTitle, isPlainPhoto, pictureAspect, watchAsset;
 import 'home_shell.dart';
 import 'item_detail_screen.dart';
 import 'item_form_screen.dart';
@@ -44,6 +45,24 @@ class _WishDetailScreenState extends State<WishDetailScreen> {
   late Item _item = widget.item;
   late ShoppingAdvice _advice = widget.advice;
   bool _busy = false;
+  bool _opening = false; // 상품 페이지를 여는 중 — 두 번 눌러 두 번 열리지 않게
+  late double _aspect = pictureAspect(_item); // 그림의 가로 / 세로
+
+  @override
+  void initState() {
+    super.initState();
+    _measure();
+  }
+
+  /// 앱에 든 사진은 열려야 비율을 안다 (항아리에서 이미 열렸으면 바로 안다)
+  void _measure() {
+    final src = _item.image;
+    if (!src.startsWith(assetMark)) return;
+    watchAsset(src, (a, now) {
+      if (!mounted || src != _item.image) return;
+      now ? _aspect = a : setState(() => _aspect = a);
+    });
+  }
 
   /// 서버에 쓰고 성공하면 앞 화면으로 돌아간다
   Future<void> _finish(
@@ -120,8 +139,10 @@ class _WishDetailScreenState extends State<WishDetailScreen> {
     if (saved.owned) return Navigator.of(context).pop(); // 폼에서 옷장으로 옮겼다
     setState(() {
       _item = saved;
+      _aspect = pictureAspect(saved);
       _advice = adviseOn(saved, vm.lastLoaded, widget.days);
     });
+    _measure();
   }
 
   void _tryOn() {
@@ -131,11 +152,16 @@ class _WishDetailScreenState extends State<WishDetailScreen> {
   }
 
   Future<void> _visit() async {
+    if (_opening) return;
+    _opening = true;
     var opened = false;
     try {
+      // 웹은 누른 그 순간에 열어야 팝업으로 막히지 않는다 → 이 앞에서 기다리지 않는다
       opened = await widget.openLink(_item.link);
     } catch (_) {
       // 아래에서 주소를 복사해 준다
+    } finally {
+      _opening = false;
     }
     if (opened || !mounted) return;
     await _copy(_item.link, done: '페이지를 열지 못해 링크를 복사했어요. 브라우저에 붙여 넣어 주세요.');
@@ -158,13 +184,12 @@ class _WishDetailScreenState extends State<WishDetailScreen> {
     final a = _advice;
     final idea = isCatalog(_item); // 아직 담지 않은 도감의 옷
     final side = sideOf(context);
-    final screen = MediaQuery.sizeOf(context);
-    final tall = (screen.width - side * 2).clamp(0.0, screen.height * 0.5);
-    final shop = _shopOf(_item.link);
+    final linked = _item.link.isNotEmpty;
+    final paper = tintPaper(_item.swatch); // 그 옷의 색으로 색지도 물든다
     return PopScope(
       canPop: !_busy, // 저장 중에 나가면 뒤 화면까지 닫힌다
       child: Scaffold(
-        backgroundColor: tintPaper(_item.swatch), // 그 옷의 색으로 색지도 물든다
+        backgroundColor: paper,
         appBar: AppBar(
           actions: [
             if (!idea) ...[
@@ -182,45 +207,31 @@ class _WishDetailScreenState extends State<WishDetailScreen> {
             const SizedBox(width: 8),
           ],
         ),
+        bottomNavigationBar: _bottom(paper, idea: idea, plain: linked),
         body: ListView(
-          padding: EdgeInsets.fromLTRB(side, 0, side, bottomOf(context)),
+          padding: EdgeInsets.fromLTRB(side, 0, side, 24),
           children: [
-            SizedBox(
-              height: tall,
-              child: Stack(
-                clipBehavior: Clip.none,
+            _picture(context, idea: idea),
+            const SizedBox(height: 18),
+            WishTitle(_item.name),
+            if (_item.price.isNotEmpty || linked) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Positioned.fill(
-                    // 왜 움직이나: 항아리에서 누른 그 스티커가 커져, 같은 옷을 보는 중임을 안다
-                    child: Hero(
-                      tag: 'shop-${_item.id}',
-                      child: SizedBox.expand(
-                        child: Tilted(-5, child: _picture),
-                      ),
-                    ),
-                  ),
-                  Align(
-                    alignment: const Alignment(-0.85, 0.86),
-                    child: StickerTag(idea ? '아직 없어요' : '위시 항아리', tilt: 4),
-                  ),
-                  if (shop.isNotEmpty)
-                    Align(
-                      alignment: const Alignment(0.9, 0.72),
-                      child: StickerTag(
-                        shop,
-                        icon: Icons.storefront_outlined,
-                        tilt: -5,
-                        light: true,
-                      ),
+                  if (_item.price.isNotEmpty)
+                    Text(_item.price, style: text.titleLarge),
+                  if (linked)
+                    StickerTag(
+                      _shopOf(_item.link),
+                      icon: Icons.storefront_outlined,
+                      tilt: -3,
+                      light: true,
                     ),
                 ],
               ),
-            ),
-            const SizedBox(height: 22),
-            BigTitle(_item.name, maxLines: 3),
-            if (_item.price.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(_item.price, style: text.titleLarge),
             ],
             const SizedBox(height: 8),
             Text(
@@ -231,33 +242,38 @@ class _WishDetailScreenState extends State<WishDetailScreen> {
               const SizedBox(height: 6),
               Text(_item.note, style: text.bodyLarge),
             ],
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (_item.link.isNotEmpty) ...[
-                  _PaperButton(
-                    '상품 페이지 열기',
-                    icon: Icons.open_in_new,
-                    onPressed: _visit,
+            if (linked) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(64, 56),
+                      ),
+                      onPressed: _visit,
+                      icon: const Icon(Icons.open_in_new, size: 20),
+                      label: const Text('상품 페이지 열기'),
+                    ),
                   ),
-                  _PaperButton(
-                    '링크 복사',
+                  const SizedBox(width: 8),
+                  RoundButton(
                     icon: Icons.link,
+                    tooltip: '링크 복사',
+                    size: 56,
                     onPressed: () => _copy(_item.link, done: '링크를 복사했어요.'),
                   ),
                 ],
-                if (!idea && _item.category != '포인트') // 가방 · 목도리는 놓을 블록이 없다
-                  _PaperButton(
-                    '블록에서 입어 보기',
-                    icon: Icons.auto_awesome_mosaic_outlined,
-                    onPressed: _busy ? null : _tryOn,
-                  ),
-              ],
+              ),
+            ],
+            const SizedBox(height: 28),
+            _Opinion(
+              advice: a,
+              idea: idea,
+              // 가방 · 목도리는 놓을 블록이 없다
+              canTryOn: !idea && _item.category != '포인트',
+              onTryOn: _busy ? null : _tryOn,
             ),
-            const SizedBox(height: 32),
-            _Opinion(advice: a, idea: idea),
             if (a.similar.isNotEmpty) ...[
               const _Heading('비슷한 내 옷과 나란히'),
               _Strip([
@@ -274,23 +290,7 @@ class _WishDetailScreenState extends State<WishDetailScreen> {
               const _Heading('입을 수 있는 날'),
               for (final d in a.usefulDays) _DayRow(d),
             ],
-            const SizedBox(height: 36),
-            FilledButton.icon(
-              onPressed: _busy
-                  ? null
-                  : idea
-                  ? _keep
-                  : _bought,
-              icon: Icon(idea ? Icons.add : Icons.check),
-              label: Text(
-                _busy
-                    ? '저장 중…'
-                    : idea
-                    ? '항아리에 넣기'
-                    : '샀어요',
-              ),
-            ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 28),
             if (idea)
               TextButton(
                 onPressed: () =>
@@ -308,17 +308,71 @@ class _WishDetailScreenState extends State<WishDetailScreen> {
     );
   }
 
-  /// 오린 옷은 크게, 오리지 못한 사진은 제 비율 그대로
-  Widget get _picture {
-    final picture = ItemPicture(_item, radius: 24);
-    return isPlainPhoto(_item.image)
-        ? Center(
-            child: AspectRatio(
-              aspectRatio: photoAspect(_item.image),
-              child: picture,
-            ),
-          )
-        : picture;
+  /// 늘 보이는 아래 버튼. 위에 먹색 '상품 페이지 열기'가 있으면([plain]) 흰색으로 물러난다
+  Widget _bottom(Color paper, {required bool idea, required bool plain}) =>
+      WishBar(
+        paper: paper,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(double.infinity, 56),
+            backgroundColor: plain ? Colors.white : null,
+            foregroundColor: plain ? inkColor : null,
+          ),
+          onPressed: _busy
+              ? null
+              : idea
+              ? _keep
+              : _bought,
+          icon: Icon(idea ? Icons.add : Icons.check),
+          label: Text(
+            _busy
+                ? '저장 중…'
+                : idea
+                ? '항아리에 넣기'
+                : '샀어요',
+          ),
+        ),
+      );
+
+  /// 그림의 비율에 맞춘 칸 — 신발처럼 납작한 옷은 위아래가 비지 않고, 이름표는 늘 그림의 끝에 붙는다
+  Widget _picture(BuildContext context, {required bool idea}) {
+    final plain = isPlainPhoto(_item.image);
+    final screen = MediaQuery.sizeOf(context);
+    final room = Size(
+      screen.width - sideOf(context) * 2,
+      (screen.height * 0.5).clamp(200.0, 460.0),
+    );
+    final fit = applyBoxFit(
+      BoxFit.contain,
+      Size(_aspect, 1),
+      // 네모난 사진은 기울이면 모서리가 튀어나온다 → 그만큼 작게
+      plain ? Size(room.width - 48, room.height - 40) : room,
+    ).destination;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: plain ? 20 : 4),
+        child: SizedBox.fromSize(
+          size: fit,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                // 왜 움직이나: 항아리에서 누른 그 스티커가 커져, 같은 옷을 보는 중임을 안다
+                child: Hero(
+                  tag: 'shop-${_item.id}',
+                  child: Tilted(-5, child: ItemPicture(_item, radius: 24)),
+                ),
+              ),
+              if (idea)
+                const Align(
+                  alignment: Alignment(-0.7, 0.92),
+                  child: StickerTag('아직 없어요', tilt: 4),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _outfit(List<Item> items) => SizedBox(
@@ -359,10 +413,17 @@ IconData _verdictIcon(Verdict v) => switch (v) {
 
 /// 내 옷장과 맞춰 본 결론과 까닭 — 이 화면에서 여기만 흰 종이를 깐다
 class _Opinion extends StatelessWidget {
-  const _Opinion({required this.advice, required this.idea});
+  const _Opinion({
+    required this.advice,
+    required this.idea,
+    required this.canTryOn,
+    required this.onTryOn,
+  });
 
   final ShoppingAdvice advice;
   final bool idea;
+  final bool canTryOn;
+  final VoidCallback? onTryOn;
 
   @override
   Widget build(BuildContext context) {
@@ -406,6 +467,20 @@ class _Opinion extends StatelessWidget {
                 child: Text(r, style: text.bodyLarge),
               ),
           if (idea) Text('사진은 예시일 뿐, 파는 상품이 아니에요.', style: text.bodyMedium),
+          if (canTryOn) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                backgroundColor: const Color(0xFFF1F2F4),
+                side: BorderSide.none,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              onPressed: onTryOn,
+              icon: const Icon(Icons.auto_awesome_mosaic_outlined, size: 18),
+              label: const Text('블록에서 입어 보기'),
+            ),
+          ],
         ],
       ),
     );
@@ -448,28 +523,6 @@ class _Strip extends StatelessWidget {
         children: children,
       ),
     ),
-  );
-}
-
-/// 종이 위에 놓는 흰 알약 버튼
-class _PaperButton extends StatelessWidget {
-  const _PaperButton(this.label, {required this.icon, required this.onPressed});
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    style: OutlinedButton.styleFrom(
-      backgroundColor: Colors.white,
-      side: BorderSide.none,
-      minimumSize: const Size(48, 48),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-    ),
-    onPressed: onPressed,
-    icon: Icon(icon, size: 18),
-    label: Text(label),
   );
 }
 

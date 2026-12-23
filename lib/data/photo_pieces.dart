@@ -16,10 +16,13 @@ typedef Piece = Rect;
 const _timeout = Duration(seconds: 8);
 const _maxBytes = 12 * 1024 * 1024;
 const _workPixels = 300000; // 찾을 때는 이만큼으로 줄여서 본다 (폰에서도 금방 끝난다)
+const _shotPixels = 90000; // 상품 사진 여러 장을 견줄 때는 더 작게
 const _mostPieces = 9; // 3×3 목록 화면까지
+const _smallest = 0.03; // 화면 넓이의 3%보다 작은 자리는 권하지 않는다
 const _margin = 0.04; // 옷 둘레에 남기는 바탕 (긴 변 대비)
 
-/// 옷이 있을 만한 네모, 큰 것부터. 글자뿐인 화면 · 못 읽는 사진이면 빈 목록
+/// 옷이 있을 만한 네모. 잘 오려지는 단순한 바탕의 옷이 먼저, 그다음은 큰 것부터.
+/// 글자뿐인 화면 · 못 읽는 사진이면 빈 목록
 Future<List<Piece>> findPieces(String image) async {
   try {
     final small = await _decode(image, (w, h) {
@@ -36,6 +39,23 @@ Future<List<Piece>> findPieces(String image) async {
     ];
   } catch (_) {
     return const []; // 깨진 사진 · 막힌 주소 → 사람이 직접 네모를 잡는다
+  }
+}
+
+/// 한 가지 색 바탕에 옷만 놓은 상품 사진인가 = 깔끔하게 오려진다. 모델 · 방 사진이거나 받지 못하면 false
+Future<bool> isPlainShot(String image, {http.Client? client}) async {
+  try {
+    final small = await _decode(image, client: client, (w, h) {
+      return math.sqrt(_shotPixels / (w * h));
+    });
+    if (small == null) return false;
+    final (w, h) = (small.width, small.height);
+    final data = await small.toByteData();
+    small.dispose();
+    if (data == null || math.min(w, h) < 40) return false;
+    return _Finder(data.buffer.asUint8List(), w, h).isPlainShot();
+  } catch (_) {
+    return false; // 막힌 주소(웹의 CORS) · 깨진 사진 · 시간 초과
   }
 }
 
@@ -117,11 +137,12 @@ Future<String?> clearBackdrop(String image) async {
 /// data: 또는 https 사진을 펼친다. [scaleOf]가 1보다 작으면 줄여서
 Future<ui.Image?> _decode(
   String image,
-  double Function(int w, int h) scaleOf,
-) async {
+  double Function(int w, int h) scaleOf, {
+  http.Client? client,
+}) async {
   final bytes = image.startsWith('data:image/')
       ? base64Decode(image.substring(image.indexOf(',') + 1))
-      : await _download(image);
+      : await _download(image, client);
   if (bytes == null) return null;
   final codec = await ui.instantiateImageCodecWithSize(
     await ui.ImmutableBuffer.fromUint8List(bytes),
@@ -139,10 +160,10 @@ Future<ui.Image?> _decode(
 }
 
 /// 상품 사진 주소. 웹에서는 가게가 허락하지 않으면(CORS) 받지 못한다 → null
-Future<Uint8List?> _download(String url) async {
+Future<Uint8List?> _download(String url, http.Client? client) async {
   final uri = Uri.tryParse(url);
   if (uri == null || !uri.isScheme('https')) return null;
-  final res = await http.get(uri).timeout(_timeout);
+  final res = await (client?.get(uri) ?? http.get(uri)).timeout(_timeout);
   final ok = res.statusCode == 200 && res.bodyBytes.length <= _maxBytes;
   return ok ? res.bodyBytes : null;
 }
@@ -151,8 +172,9 @@ Future<Uint8List?> _download(String url) async {
 
 typedef _Color = ({double r, double g, double b});
 
-/// 찾은 것: 딱 맞는 네모와, 여백을 줄 때 넘지 말아야 할 둘레 (사진 · 화면)
-typedef _Found = ({Rect tight, Rect frame});
+/// 찾은 것: 딱 맞는 네모와, 여백을 줄 때 넘지 말아야 할 둘레 (사진 · 화면).
+/// plain = 단순한 바탕 위의 옷이라 잘 오려진다 (false면 방 · 모델 사진 전체)
+typedef _Found = ({Rect tight, Rect frame, bool plain});
 
 /// 붙어 있는 픽셀 덩어리 하나. id는 [_Finder._blobs]가 돌려준 지도의 번호
 class _Blob {
@@ -161,6 +183,7 @@ class _Blob {
   final int id;
   int l, t, r, b; // 감싸는 네모 (r · b는 바로 다음 칸)
   int area = 0;
+  int core = 0; // 다른 조각과 합치기 전의 네모 넓이
 
   int get w => r - l;
   int get h => b - t;
@@ -181,14 +204,27 @@ class _Finder {
     final (page, share) = _mainColor();
     final whole = Rect.fromLTWH(0, 0, w + 0.0, h + 0.0);
     // 한 가지 색이 넓게 깔려 있지 않으면 화면이 아니라 사진 한 장이다
-    final found = [
-      for (final f in share < 0.2 ? _inPicture(whole, 0) : _onPage(page))
-        // 오릴 때 바탕이 조금 보여야 하므로 둘레를 남긴다
-        f.tight.inflate(f.tight.longestSide * _margin).intersect(f.frame),
-    ];
-    found.sort((a, b) => _size(b).compareTo(_size(a)));
+    final found = [...share < 0.2 ? _inPicture(whole, 0) : _onPage(page)];
+    // 로고 · 색상 견본처럼 작은 것은 옷이 아니다. 목록의 상품은 카드 크기로, 나머지는 긴 변으로 견준다
+    found.removeWhere((f) {
+      final card = _size(f.frame);
+      final long = f.tight.longestSide;
+      return (card < n * 0.15 ? card : long * long) < n * _smallest;
+    });
+    // 바탕이 단순해 잘 오려지는 것 먼저, 그다음은 큰 것부터
+    found.sort(
+      (a, b) => a.plain == b.plain
+          ? _size(b.tight).compareTo(_size(a.tight))
+          : a.plain
+          ? -1
+          : 1,
+    );
     final out = <Rect>[];
-    for (final r in found) {
+    for (final f in found) {
+      // 오릴 때 바탕이 조금 보여야 하므로 둘레를 남긴다
+      final r = f.tight
+          .inflate(f.tight.longestSide * _margin)
+          .intersect(f.frame);
       final again = out.any((o) {
         final both = o.intersect(r);
         return both.width > 0 && both.height > 0 && _size(both) > _size(r) / 2;
@@ -200,6 +236,26 @@ class _Finder {
   }
 
   static double _size(Rect r) => r.width * r.height;
+
+  /// 네 변이 한 가지 색이고, 그 안에 옷이 (한 켤레면 둘까지) 변에 닿지 않고 크게 있다
+  bool isPlainShot() {
+    final ring = _edge();
+    final wall = _ringColors(ring)?.first;
+    if (wall == null) return false;
+    final even = ring.where((i) => _differs(i, wall) <= 10).length;
+    if (even < ring.length * 0.96) return false;
+    final found = _inPicture(Rect.fromLTWH(0, 0, w + 0.0, h + 0.0), 0);
+    if (found.isEmpty || found.length > 2) return false;
+    final (first, big) = (found.first, _size(found.first.tight) > n * 0.12);
+    // 글자 로고는 납작하다
+    return big && first.tight.height > h * 0.2 && found.every((f) => f.plain);
+  }
+
+  /// 사진의 맨 가장자리 한 줄
+  List<int> _edge() => [
+    for (var x = 0; x < w; x++) ...[x, n - w + x],
+    for (var y = 1; y < h - 1; y++) ...[y * w, y * w + w - 1],
+  ];
 
   // ── 1단계: 화면 ──
 
@@ -291,6 +347,7 @@ class _Finder {
       if (blob.w < side * 0.07 || blob.h < side * 0.07) continue;
       if (math.max(blob.w, blob.h) < side * 0.13) continue; // 글자 · 아이콘
       if (blob.w > blob.h * 5) continue; // 글줄 · 띠
+      if (depth == 0 && blob.core < blob.box * 0.3) continue; // 글자가 모인 줄
       final sheet = depth == 0 && _isSheet(blob, id);
       if (sheet || _isPicture(blob, id)) {
         final same = blob.box > _size(frame) * 0.95 && depth > 0;
@@ -299,10 +356,10 @@ class _Finder {
             : const <_Found>[];
         if (inside.isEmpty) _plainCards += blob.box;
         out.addAll(inside);
-      } else if (_isButton(blob, id)) {
+      } else if (_isButton(blob, id) || depth == 0 && _isStrip(blob, id)) {
         _plainCards += blob.box;
       } else {
-        out.add((tight: blob.rect, frame: frame.deflate(1)));
+        out.add((tight: blob.rect, frame: frame.deflate(1), plain: true));
       }
     }
     return out;
@@ -330,29 +387,40 @@ class _Finder {
   }
 
   /// 한 가지 색으로 채운 둥근 버튼 · 동그란 단추
-  bool _isButton(_Blob k, Int32List id) {
-    final long = k.w > k.h * 2.2 && k.area > k.box * 0.8;
-    if (!long && math.max(k.w, k.h) > side * 0.22) return false;
-    return _isFlat(k, id);
-  }
+  bool _isButton(_Blob k, Int32List id) =>
+      _isBar(k, id) || math.max(k.w, k.h) <= side * 0.22 && _isFlat(k, id);
+
+  /// 옆으로 긴 한 가지 색 = 버튼 · 알림 줄 · 말풍선
+  bool _isBar(_Blob k, Int32List id) =>
+      k.w > k.h * 2.2 && k.area > k.box * 0.8 && _isFlat(k, id);
+
+  /// 화면 아래 메뉴 · 떠 있는 말풍선 · 색상 견본 줄처럼 납작한 묶음. 신발보다 길고,
+  /// 화면 끝에 붙었거나 똑같은 색(그림자 없는 화면의 색)이 많다
+  bool _isStrip(_Blob k, Int32List id) =>
+      k.w > k.h * 2.6 && (k.b > h - 3 || _mostSame(k, id, 3) > k.area * 0.35);
 
   /// 화면 끝에서 끝까지 이어진 한 가지 색 = 화면의 또 다른 바탕 (버튼에 가려 네모로 안 보일 때)
   bool _isSheet(_Blob k, Int32List id) =>
       k.l == 0 && k.r == w && (k.t == 0 || k.b == h) && _isFlat(k, id);
 
   /// 가장 흔한 색 하나가 대부분인가
-  bool _isFlat(_Blob k, Int32List id) {
+  bool _isFlat(_Blob k, Int32List id) => _mostSame(k, id, 4) > k.area * 0.75;
+
+  /// 가장 흔한 색의 픽셀 수. 색은 채널마다 [bits]만큼 뭉뚱그려 센다
+  int _mostSame(_Blob k, Int32List id, int bits) {
     final count = <int, int>{};
     for (var y = k.t; y < k.b; y++) {
       for (var i = y * w + k.l; i < y * w + k.r; i++) {
         if (id[i] != k.id) continue;
         final p = i * 4;
         final key =
-            rgba[p] >> 4 << 8 | rgba[p + 1] >> 4 << 4 | rgba[p + 2] >> 4;
+            rgba[p] >> bits << 16 |
+            rgba[p + 1] >> bits << 8 |
+            rgba[p + 2] >> bits;
         count[key] = (count[key] ?? 0) + 1;
       }
     }
-    return count.values.reduce(math.max) > k.area * 0.75;
+    return count.values.reduce(math.max);
   }
 
   // ── 2단계: 사진 안 ──
@@ -380,7 +448,7 @@ class _Finder {
           math.min(pw, ph) > side * 0.18 &&
           pw < ph * 3 &&
           ph < pw * 3)
-        (tight: r, frame: r),
+        (tight: r, frame: r, plain: false),
     ];
 
     final ring = [
@@ -425,33 +493,45 @@ class _Finder {
     return torn || bits > 1 || found.length > _mostPieces ? whole : found;
   }
 
-  /// 틈 없는 2열 · 3열 목록: 화면을 꽉 채운 그림의 가운데나 3분의 1 자리에 곧은 세로 경계가 있으면 그 양쪽
+  /// 틈 없이 이어 붙인 사진들 사이의 곧은 경계: 배너와 사진(가로), 2열 · 3열 목록(세로). 있으면 그 양쪽
   List<Rect>? _seam(int l, int t, int r, int b) {
     if (r - l < w * 0.95) return null;
-    // x를 사이에 둔 두 픽셀의 색이 뚜렷이 다른 줄의 비율
-    double split(int x) {
+    // from에서 along으로 가는 줄을 사이에 두고 색이 뚜렷이 다른 곳의 비율
+    double split(int from, int along, int length, int across) {
       var step = 0;
-      for (var y = t; y < b; y++) {
-        final p = (y * w + x - 2) * 4, q = p + 16;
+      for (var k = 0; k < length; k++) {
+        final p = (from + k * along - across * 2) * 4, q = p + across * 16;
         final d =
             (rgba[p] - rgba[q]).abs() +
             (rgba[p + 1] - rgba[q + 1]).abs() +
             (rgba[p + 2] - rgba[q + 2]).abs();
         if (d > 24) step++;
       }
-      return step / (b - t);
+      return step / length;
     }
 
+    double row(int y) => split(y * w + l, 1, r - l, w);
+    double column(int x) => split(t * w + x, w, b - t, 1);
+    Rect part(int l, int t, int r, int b) =>
+        Rect.fromLTRB(l + 0.0, t + 0.0, r + 0.0, b + 0.0);
+
+    // 줄무늬 옷처럼 옆줄도 다 다르면 경계가 아니라 무늬다
+    for (var y = t + 20; y < b - 20; y++) {
+      if (row(y) < 0.88 || row(y - 7) > 0.35 || row(y + 7) > 0.35) continue;
+      // 한쪽이 납작한 배너일 때만 떼어 낸다 (방 사진의 바닥선일 수도 있다)
+      final big = [
+        for (final p in [part(l, t, r, y - 1), part(l, y + 1, r, b)])
+          if (p.width < p.height * 2.2) p,
+      ];
+      if (big.length == 1) return big;
+    }
     for (final at in [1 / 2, 1 / 3, 2 / 3]) {
       final middle = (w * at).round();
       for (var x = middle - 2; x <= middle + 2; x++) {
-        // 줄무늬 바지처럼 옆줄도 다 다르면 경계가 아니라 무늬다
-        if (split(x) < 0.8 || split(x - 7) > 0.5 || split(x + 7) > 0.5) {
+        if (column(x) < 0.8 || column(x - 7) > 0.5 || column(x + 7) > 0.5) {
           continue;
         }
-        Rect side(int l, int r) =>
-            Rect.fromLTRB(l + 0.0, t + 0.0, r + 0.0, b + 0.0);
-        return [side(l, x - 1), side(x + 1, r)];
+        return [part(l, t, x - 1, b), part(x + 1, t, r, b)];
       }
     }
     return null;
@@ -532,10 +612,7 @@ class _Finder {
 
   /// 바탕 픽셀을 투명하게 바꾼다. 자신이 없으면 false
   bool clear() {
-    final ring = [
-      for (var x = 0; x < w; x++) ...[x, n - w + x],
-      for (var y = 1; y < h - 1; y++) ...[y * w, y * w + w - 1],
-    ];
+    final ring = _edge();
     final wall = _ringColors(ring)?.first;
     if (wall == null) return false;
     final even = ring.where((i) => _differs(i, wall) <= 6).length;
@@ -650,9 +727,13 @@ class _Finder {
         // 속이 빈 덩어리는 옷이 아니라 카드의 테두리 · 그림자 자국이다
         if (math.max(k.w, k.h) > side * 0.04 && k.area > k.box * 0.12) k,
     ]..sort((a, b) => b.box.compareTo(a.box));
+    for (final k in big) {
+      k.core = k.box;
+    }
     final pictures = {
       for (final k in big)
-        if (_isPicture(k, id)) k.id, // 나란한 사진은 따로 본다
+        // 나란한 사진은 따로 보고, 화면의 버튼은 옆의 옷에 붙이지 않는다
+        if (_isPicture(k, id) || depth == 0 && _isBar(k, id)) k.id,
     };
     for (var i = 0; i < big.length; i++) {
       final a = big[i];
