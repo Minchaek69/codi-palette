@@ -15,6 +15,7 @@ import '../logic/share.dart';
 import '../logic/swap.dart';
 import '../logic/taste.dart';
 import '../logic/wear_log.dart';
+import '../logic/wearer.dart';
 import '../models/item.dart';
 import '../models/my_style.dart';
 import '../models/plan.dart';
@@ -300,7 +301,11 @@ List<_Look> _looksOf(BuildContext context, DateTime day) {
         leftOut: kept.leftOut,
         ask: () => OutfitRequest(
           // 세탁 중인 옷은 빼고, 드레스코드가 있으면 그 안에서 고른다
-          closet: dressCloset(wearableOn(vm.lastLoaded, day), p?.dress ?? ''),
+          closet: dressCloset(
+            wearableOn(vm.lastLoaded, day),
+            p?.dress ?? '',
+            wear: wearFor(taste, vm.lastLoaded),
+          ),
           weather: weather,
           look: p?.look ?? free.look,
           taste: taste,
@@ -913,6 +918,15 @@ class _DayPageState extends State<_DayPage> {
         ],
       ),
       actions: [
+        // 낮은 화면에서는 옷 놓을 자리를 아끼려고 아래 설명으로 내린다
+        if (roomy) ...[
+          Text(
+            '옷을 누르면 그것만 바꿀 수 있어요',
+            textAlign: TextAlign.center,
+            style: small,
+          ),
+          const SizedBox(height: 8),
+        ],
         Row(
           children: [
             Expanded(
@@ -949,8 +963,10 @@ class _DayPageState extends State<_DayPage> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-        Text('옷을 누르면 그것만 바꿀 수 있어요', style: small),
-        const SizedBox(height: 6),
+        if (!roomy) ...[
+          Text('옷을 누르면 그것만 바꿀 수 있어요', style: small),
+          const SizedBox(height: 6),
+        ],
         OutfitNotes(
           outfit,
           caption: _bound(

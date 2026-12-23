@@ -161,7 +161,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('신발 ${old.name}'));
       await tester.pumpAndSettle();
       expect(find.text('신발 바꾸기'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel(RegExp('으로 바꾸기')).first);
+      await tester.tap(find.bySemanticsLabel(RegExp('로 바꾸기')).first);
       await tester.pumpAndSettle();
       final after = shown(tester);
       expect(after.length, before.length);

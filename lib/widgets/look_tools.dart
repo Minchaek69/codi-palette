@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../logic/dislike.dart';
+import '../logic/josa.dart';
 import '../logic/outfit.dart';
 import '../logic/swap.dart';
 import '../models/item.dart';
@@ -175,7 +176,7 @@ class _Choice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: '${item.name}으로 바꾸기',
+    label: '${josa(item.name, '으로', '로')} 바꾸기',
     excludeSemantics: true,
     child: Material(
       color: Colors.white,

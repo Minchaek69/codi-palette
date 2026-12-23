@@ -7,6 +7,7 @@ import '../logic/dress.dart';
 import '../logic/outfit.dart';
 import '../logic/share.dart';
 import '../logic/wear_log.dart';
+import '../logic/wearer.dart';
 import '../models/item.dart';
 import '../models/my_style.dart';
 import '../models/plan.dart';
@@ -199,7 +200,7 @@ OutfitRequest askFor(
     day,
   );
   return OutfitRequest(
-    closet: dressCloset(closet, dress),
+    closet: dressCloset(closet, dress, wear: wearFor(taste, closet)),
     weather: weather,
     look: look,
     taste: taste,

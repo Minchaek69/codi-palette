@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../logic/color_kin.dart';
 import '../logic/buy_look.dart';
+import '../logic/josa.dart';
 import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
 import '../widgets/ai_suggestion_card.dart';
@@ -259,7 +260,7 @@ class _WaysState extends State<_Ways> {
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Text(
-        '가진 옷과 ${waysText(_count)}로 돌려 입을 수 있어요',
+        '가진 옷과 ${josa(waysText(_count), '으로', '로')} 돌려 입을 수 있어요',
         style: Theme.of(context).textTheme.bodyMedium,
       ),
     );

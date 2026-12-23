@@ -2,6 +2,7 @@
 import 'package:flutter/painting.dart' show HSVColor;
 
 import '../models/item.dart';
+import 'wearer.dart';
 
 /// 고를 수 있는 드레스코드와 한 줄 설명
 const dressCodes = {
@@ -44,11 +45,12 @@ bool outfitFitsDress(List<Item> items, String code) =>
         : items.every((i) => fitsDress(i, code)));
 
 /// 추천에 쓸 옷 — 종류마다 맞는 옷만 남긴다. 맞는 옷이 없는 종류는 비우지 않고 그대로 둔다.
-/// '하나만' 맞으면 되는 드레스코드는 맞는 옷이 있는 첫 종류만 좁힌다
-List<Item> dressCloset(List<Item> closet, String code) {
+/// '하나만' 맞으면 되는 드레스코드는 맞는 옷이 있는 첫 종류만 좁힌다.
+/// [wear]: 입을 사람이 못 입는 옷은 맞는 옷으로 세지 않는다 (남성인데 여성 빨간 자켓만 남기지 않게)
+List<Item> dressCloset(List<Item> closet, String code, {String wear = ''}) {
   if (!dressCodes.containsKey(code)) return closet;
   final kinds = {
-    for (final i in closet)
+    for (final i in wornBy(closet, wear))
       if (i.owned && fitsDress(i, code)) i.category,
   };
   final order = code == '레드 포인트'

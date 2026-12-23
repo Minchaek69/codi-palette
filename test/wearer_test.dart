@@ -125,6 +125,20 @@ void main() {
     }
   });
 
+  test('입을 수 있는 빨간 옷이 없으면 겉옷을 빼지 않고 비슷하게 고른다', () {
+    final r = _ask(
+      dressCloset(_closet, '레드 포인트', wear: '남성'),
+      wear: '남성',
+      look: '단정',
+      weather: _sky(14, 12),
+    );
+    final looks = recommendOutfits(r, count: 3);
+    expect(looks, isNotEmpty);
+    for (final o in looks) {
+      expect(o.items.map((i) => i.category), contains('아우터'));
+    }
+  });
+
   test('드레스코드가 빨강이면 어느 날씨 · 자리에도 빨간 옷이 들어간다', () {
     for (final look in ['캐주얼', '단정', '포멀']) {
       for (final w in [_sky(14, 12), _sky(4, -2), _sky(22, 15)]) {
