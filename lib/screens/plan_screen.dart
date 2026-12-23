@@ -19,6 +19,7 @@ import '../widgets/outfit_card.dart';
 import '../widgets/state_views.dart';
 import 'diary_screen.dart';
 import 'home_shell.dart';
+import 'pack_screen.dart';
 import 'plan_form_screen.dart';
 
 /// StatefulWidget: 고른 날짜는 이 화면만 쓰는 값이라 setState로 바꾼다.
@@ -228,7 +229,7 @@ class _DayHeader extends StatelessWidget {
     final w = vm.day(city, day);
     final high = w.high.round(), low = w.low.round();
     final text = w.isForecast
-        ? '${city.name} ${w.label} · 최고 $high° · 최저 $low°'
+        ? '${city.name} ${w.label} $high° / $low°'
               '${w.rainChance > 0 ? ' · 강수 ${w.rainChance}%' : ''}'
               '${w.needsUmbrella ? ' · 우산 챙기기' : ''}'
         : switch (vm.statusOf(city)) {
@@ -399,6 +400,20 @@ class _PlanRow extends StatelessWidget {
                   if (plan.outfit.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     PlanOutfit(plan.outfit, size: 76),
+                  ],
+                  if (plan.type == '여행') ...[
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(48, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                      ),
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).push(motionRoute<void>(context, PackScreen(plan))),
+                      icon: const Icon(Icons.luggage_outlined, size: 18),
+                      label: const Text('가방 싸기'),
+                    ),
                   ],
                 ],
               ),

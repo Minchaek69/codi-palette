@@ -258,6 +258,8 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
       city: _city,
       note: _note.text.trim(),
       outfit: clears ? const [] : widget.initial?.outfit ?? const [],
+      nights: widget.initial?.nights ?? 1,
+      packed: widget.initial?.packed ?? const [],
     );
     await _run(
       (vm) => vm.save(plan, isNew: _isNew),

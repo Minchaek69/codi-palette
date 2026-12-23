@@ -10,6 +10,8 @@ class Plan {
     this.city = '',
     this.note = '',
     this.outfit = const [],
+    this.nights = 1,
+    this.packed = const [],
   });
 
   final String id;
@@ -20,6 +22,8 @@ class Plan {
   final String city; // cities의 이름, ''이면 내 기본 도시
   final String note;
   final List<String> outfit; // 입기로 정한 옷의 id (비어 있으면 아직 안 정함)
+  final int nights; // 여행이면 몇 밤 자는지 (0 = 당일)
+  final List<String> packed; // 가방에 넣었다고 표시한 옷의 id · 챙길 것의 이름
 
   /// 이 일정에 어울리는 옷 분위기
   String get look => planTypes[type] ?? '캐주얼';
@@ -36,6 +40,8 @@ class Plan {
     final city = json['city'];
     final note = json['note'];
     final outfit = json['outfit'];
+    final nights = json['nights'];
+    final packed = json['packed'];
     return Plan(
       id: '$id',
       title: title,
@@ -53,6 +59,13 @@ class Plan {
                 if (o != null) '$o',
             ]
           : const [],
+      nights: nights is int ? nights.clamp(0, maxNights) : 1,
+      packed: packed is List
+          ? [
+              for (final p in packed)
+                if (p != null) '$p',
+            ]
+          : const [],
     );
   }
 
@@ -64,6 +77,8 @@ class Plan {
     'city': city,
     'note': note,
     'outfit': outfit,
+    'nights': nights,
+    'packed': packed,
   };
 
   Plan copyWith({
@@ -75,6 +90,8 @@ class Plan {
     String? city,
     String? note,
     List<String>? outfit,
+    int? nights,
+    List<String>? packed,
   }) => Plan(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -84,8 +101,13 @@ class Plan {
     city: city ?? this.city,
     note: note ?? this.note,
     outfit: outfit ?? this.outfit,
+    nights: nights ?? this.nights,
+    packed: packed ?? this.packed,
   );
 }
+
+/// 가방 싸기에서 고를 수 있는 가장 긴 여행 (3박 4일)
+const maxNights = 3;
 
 /// 일정 종류 → 어울리는 옷 분위기 (itemLooks)
 const planTypes = {
