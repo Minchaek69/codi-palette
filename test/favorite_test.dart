@@ -318,7 +318,7 @@ void main() {
         wish.copyWith(owned: true, wearOn: ['2026-12-25']),
       );
       // 상세에서 방금 바꾼 최애까지 폼으로 이어진다
-      await tap(tester, find.text('최애로 담기'));
+      await tap(tester, find.byTooltip('최애로 담기'));
       await tap(tester, find.byTooltip('수정'));
       expect(find.text('더 적기'), findsNothing);
       await tester.enterText(find.byKey(const Key('field-name')), '새 머플러');

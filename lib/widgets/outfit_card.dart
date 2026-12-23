@@ -28,12 +28,14 @@ class OutfitCard extends StatelessWidget {
     this.tag = '',
     this.chosen = false,
     this.reserved = const [],
+    this.fresh = const [],
   });
 
   final Outfit outfit;
   final String tag; // 옷에 붙이는 이름표 (예: 14:00 기말 발표)
   final bool chosen; // 고정한 코디인지
   final List<Item> reserved; // 이날 입기로 해 둔 옷 — 그 스티커에 이름표를 붙인다
+  final List<Item> fresh; // 아직 없는 옷 — '새 옷' 이름표를 붙인다
 
   /// 이름표를 붙일 자리 (콜라주에서 그 종류의 옷이 놓인 곳. 0~1)
   static FractionalOffset _tagSpot(String category, bool hasOuter) =>
@@ -72,7 +74,7 @@ class OutfitCard extends StatelessWidget {
                   ),
                 ),
               ),
-            for (final i in reserved)
+            for (final i in [...reserved, ...fresh])
               Positioned.fill(
                 child: IgnorePointer(
                   child: Align(
@@ -80,7 +82,10 @@ class OutfitCard extends StatelessWidget {
                       i.category,
                       outfit.items.any((o) => o.category == '아우터'),
                     ),
-                    child: const StickerTag('이날 입기로 한 옷', tilt: 3, light: true),
+                    child: StickerTag(
+                      fresh.contains(i) ? '새 옷' : '이날 입기로 한 옷',
+                      light: true,
+                    ),
                   ),
                 ),
               ),

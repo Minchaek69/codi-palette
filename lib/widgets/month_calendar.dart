@@ -201,7 +201,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
                           ),
                           semanticsLabel: '${month.year}년 ${month.month}월',
                           style: theme.textTheme.displaySmall?.copyWith(
-                            fontSize: 44,
+                            fontSize: 34,
                             height: 1.1,
                           ),
                         ),
@@ -409,13 +409,17 @@ class _DayCell extends StatelessWidget {
                 height: scaler.scale(14),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    tempRange(weather),
-                    style: TextStyle(
-                      fontSize: 11,
-                      height: 1.2,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  child: Row(
+                    children: [
+                      Text(
+                        tempRange(weather),
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.2,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -429,7 +433,7 @@ class _DayCell extends StatelessWidget {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    // 기울이면 모서리가 조금 나가니, 화면 끝의 토요일도 여백을 지키게 칸보다 작게 둔다
+                    // 화면 끝의 토요일도 여백을 지키게 칸보다 작게 둔다
                     final width = math.min(stickerSize, box.maxWidth - 2);
                     return OverflowBox(
                       minWidth: width,

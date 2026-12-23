@@ -159,7 +159,7 @@ Matcher near(int rgb, [int by = 14]) => predicate<List<int>>(
 const _white = 0xFFFFFF;
 
 void main() {
-  test('그러데이션 벽 · 그림자 · 잡티가 있어도 옷만 남기고 흰 테두리를 두른다', () async {
+  test('그러데이션 벽 · 그림자 · 잡티가 있어도 옷만 남기고 옅은 그림자를 두른다', () async {
     final image = await photo((canvas) {
       _wall(canvas);
       _shadow(canvas, _tee);
@@ -169,22 +169,29 @@ void main() {
     expect(isSticker(result!), isTrue);
     final s = await _open(result);
 
-    expect(max(s.width, s.height), inInclusiveRange(320, 420));
+    expect(max(s.width, s.height), inInclusiveRange(320, 600));
     expect(s.width / s.height, closeTo(1, 0.05)); // 가로세로가 같은 티에 딱 맞게 잘렸다
     expect(s.at(0.5, 0.5), near(0x7A2E3A));
     expect(s.at(0.02, 0.02)[3], 0); // 귀퉁이는 투명
     expect(s.at(0.1, 0.8)[3], 0); // 소매 아래도 투명
-    // 몸통 바로 아래 흰 테두리, 그 두께는 긴 변의 3% 안팎
+    // 몸통 바로 아래는 반투명한 그림자이고, 흰 테두리는 남지 않았다
     final x = s.width ~/ 2;
-    final white = [
+    final below = [
       for (var y = s.height ~/ 2; y < s.height; y++)
-        if (near(_white, 3).matches(
-          s.rgba.sublist((y * s.width + x) * 4, (y * s.width + x) * 4 + 4),
-          {},
-        ))
-          y,
+        s.rgba[(y * s.width + x) * 4 + 3],
     ];
-    expect(white.length / s.height, closeTo(0.03, 0.012));
+    expect(below.where((a) => a > 8 && a < 90), isNotEmpty);
+    expect(
+      s.share((r, g, b, a) => a > 200 && r > 230 && g > 230 && b > 230),
+      lessThan(0.002),
+    );
+
+    // 전신 사진(일기)은 흰 테두리를 두른다
+    final person = await _open((await stickerOf(image, outline: 0.014))!);
+    expect(
+      person.share((r, g, b, a) => a > 200 && r > 230 && g > 230 && b > 230),
+      greaterThan(0.005),
+    );
     // 그림자 색(붉지도 희지도 않은 불투명)이 남지 않았다
     expect(
       s.share((r, g, b, a) => a > 200 && r < 205 && (r - g).abs() < 25),

@@ -22,7 +22,7 @@ void main() {
       expect(warmthLabels.keys, contains(i.warmth), reason: i.id);
       expect(i.hex, matches(RegExp(r'^#[0-9A-Fa-f]{6}$')), reason: i.id);
       expect(i.image, startsWith(assetMark), reason: i.id);
-      final file = 'assets/closet/${i.image.substring(assetMark.length)}.png';
+      final file = assetFile(i.image);
       expect(File(file).existsSync(), isTrue, reason: file);
     }
   });

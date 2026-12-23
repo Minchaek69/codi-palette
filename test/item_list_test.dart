@@ -99,9 +99,9 @@ void main() {
     // 상세로 이동 → 최애로 담기
     await tester.tap(find.text('베이지 니트'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('최애로 담기'));
+    await tester.tap(find.byTooltip('최애로 담기'));
     await tester.pumpAndSettle();
-    expect(find.text('최애 빼기'), findsOneWidget);
+    expect(find.byTooltip('최애 빼기'), findsOneWidget);
 
     // 뒤로 → 목록의 하트도 채워져 있다 (Provider로 같은 상태 공유)
     await tester.pageBack();
@@ -201,8 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('베이지 니트'));
     await tester.pumpAndSettle();
-    expect(find.text('두께 · 보통'), findsOneWidget);
-    expect(find.text('분위기 · 단정'), findsOneWidget);
+    expect(find.textContaining('상의 · 보통 · 단정'), findsOneWidget);
 
     await tester.tap(find.byTooltip('삭제'));
     await tester.pumpAndSettle();
@@ -248,7 +247,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('위시'), findsOneWidget);
-    expect(find.text('최애로 담기'), findsNothing);
+    expect(find.byTooltip('최애로 담기'), findsNothing);
   });
 
   testWidgets('메뉴: 아래 탭과 겹치는 줄은 없고, 옷 추가 폼을 연다', (tester) async {
@@ -497,7 +496,7 @@ void main() {
     }
 
     await open([navy, brown]);
-    expect(find.text('네이비 · 아우터'), findsOneWidget);
+    expect(find.textContaining('네이비 · 아우터'), findsOneWidget);
     expect(find.text('비슷한 색은 아직 없어요.'), findsOneWidget);
     expect(find.textContaining('%'), findsNothing);
     await open([navy, brown, denim]);

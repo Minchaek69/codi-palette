@@ -96,9 +96,9 @@ class _MyStyleScreenState extends State<MyStyleScreen> {
   Widget build(BuildContext context) {
     final side = sideOf(context);
     return Scaffold(
-      backgroundColor: Paper.lilac,
+      backgroundColor: Paper.plain,
       appBar: AppBar(
-        backgroundColor: Paper.lilac,
+        backgroundColor: Paper.plain,
         actions: [
           // 하나라도 골랐으면 건너뛸 것이 없다
           if (_first && _style.isEmpty)
@@ -181,7 +181,7 @@ class _FadeEnd extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
-                colors: [Paper.lilac, Paper.lilac.withValues(alpha: 0)],
+                colors: [Paper.plain, Paper.plain.withValues(alpha: 0)],
               ),
             ),
           ),

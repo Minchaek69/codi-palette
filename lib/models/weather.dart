@@ -117,7 +117,7 @@ class DayWeather {
     45 || 48 => Icons.foggy,
     >= 71 && <= 77 || 85 || 86 => Icons.ac_unit,
     >= 95 => Icons.thunderstorm_outlined,
-    >= 51 when isWet => Icons.umbrella_outlined,
+    _ when isWet => Icons.water_drop_outlined,
     _ => Icons.cloud_outlined,
   };
 }

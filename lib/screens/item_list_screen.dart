@@ -1,5 +1,5 @@
 // 옷장 탭 — 내 옷 목록: json-server GET → FutureBuilder로 로딩 · 오류 · 빈 · 데이터 4상태
-// 데이터는 두 가지로 본다: 스티커(색지 위에 흩어 붙인 옷) / 색(옷 색을 화면 끝까지 채운 띠)
+// 데이터는 두 가지로 본다: 옷 사진(바탕에 바로 놓은 옷) / 색(옷 색을 화면 끝까지 채운 띠)
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -50,7 +50,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
     ).push(motionRoute(context, const ItemFormScreen()));
 
     return Scaffold(
-      backgroundColor: Paper.lilac,
+      backgroundColor: Paper.plain,
       appBar: AppBar(
         actions: [
           if (hasItems) _HeartCount(vm.paletteCount),
@@ -129,7 +129,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
                   ),
                 ] else
                   Measured(shown, builder: (_) => _StickerSheet(shown)),
-                // 떠 있는 아래 탭과 '옷 추가' 버튼에 마지막 줄이 가리지 않게
+                // 아래 탭과 '옷 추가' 버튼에 마지막 줄이 가리지 않게
                 SliverToBoxAdapter(
                   child: SizedBox(height: bottomOf(context) + 64),
                 ),
@@ -263,7 +263,7 @@ class _CategoryFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Paper.lilac,
+    color: Paper.plain,
     child: MouseDrag(
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -348,7 +348,7 @@ class _HeartButton extends StatelessWidget {
 /// 한 스티커의 크기와 자리 (칸 안에서)
 typedef _Place = ({double left, double width, double height});
 
-/// 보기 1 — 스티커: 실제 비율대로 크기를 달리해 색지에 바로 흩어 붙인다. 큰 옷은 옆 칸으로 살짝 넘어가 겹친다
+/// 보기 1 — 옷 사진: 실제 비율대로 크기를 달리해 바탕에 바로 놓는다. 큰 옷은 옆 칸으로 살짝 넘어가 겹친다
 class _StickerSheet extends StatelessWidget {
   const _StickerSheet(this.items);
 

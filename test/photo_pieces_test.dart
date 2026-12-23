@@ -19,7 +19,7 @@ Future<Image> _load(List<int> bytes) async {
 }
 
 Future<Image> _garment(String id) =>
-    _load(File('assets/closet/$id.png').readAsBytesSync());
+    _load(File('assets/closet/$id.webp').readAsBytesSync());
 
 Future<Image> _open(String data) => _load(base64Decode(data.split(',').last));
 

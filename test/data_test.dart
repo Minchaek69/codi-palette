@@ -413,7 +413,7 @@ void main() {
         expect(d.isWet, c >= 51, reason: '$c');
         expect(d.icon == Icons.ac_unit, d.isSnow, reason: '$c');
         expect(
-          d.icon == Icons.umbrella_outlined,
+          d.icon == Icons.water_drop_outlined,
           const {'이슬비', '비', '소나기'}.contains(label),
           reason: '$c',
         );
@@ -430,7 +430,7 @@ void main() {
     ]) {
       final d = day(51, rain: rain);
       expect((d.isWet, d.label == '이슬비'), (wet, wet), reason: '$rain');
-      expect(d.icon == Icons.umbrella_outlined, wet);
+      expect(d.icon == Icons.water_drop_outlined, wet);
     }
     expect(day(61, rain: 9).isWet, isTrue); // 비 예보는 그대로 믿는다
     expect(day(51).rainChance, 0);

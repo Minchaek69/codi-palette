@@ -83,7 +83,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final paper = weather.statusOf(city) == WeatherStatus.loading
         ? Paper.mist
         : weatherPaper(weather.day(city, day));
-    // 떠 있는 탭의 뒷면도 같은 색이 되게 알린다 (그리는 중에는 바꿀 수 없어 한 프레임 뒤에)
+    // 아래 탭의 뒷면도 같은 색이 되게 알린다 (그리는 중에는 바꿀 수 없어 한 프레임 뒤에)
     final tab = context.read<HomeTab>();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (tab.alive) tab.todayPaper.value = paper;
@@ -153,7 +153,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     taste: context.watch<SettingsViewModel>().myStyle,
                     looks: notice == null ? _looksOf(context, day) : const [],
                     notice: notice,
-                    // 떠 있는 탭 위까지, 스크롤 없이 보이는 높이
+                    // 아래 탭 위까지, 스크롤 없이 보이는 높이
                     room:
                         box.maxHeight -
                         MediaQuery.paddingOf(context).bottom -
@@ -370,7 +370,6 @@ class _DayPageState extends State<_DayPage> {
   // 모두 일정 id를 열쇠로 쓴다 (일정이 없는 날은 '')
   final _turn = <String, int>{};
   final _saving = <String>{};
-
   @override
   void didUpdateWidget(_DayPage old) {
     super.didUpdateWidget(old);
@@ -430,6 +429,7 @@ class _DayPageState extends State<_DayPage> {
   }) async {
     final vm = context.read<PlanViewModel>();
     final messenger = ScaffoldMessenger.of(context);
+    if (_saving.contains(look.id)) return; // 화면이 바뀌기 전의 두 번째 누름
     setState(() => _saving.add(look.id));
     try {
       await write(vm);
@@ -524,7 +524,7 @@ class _DayPageState extends State<_DayPage> {
     final city = first?.city ?? home;
     final style = Theme.of(context).textTheme.displaySmall;
     // 낮은 화면에서는 제목을 조금 줄여 옷과 단추에 자리를 준다
-    final size = widget.room < 520 ? 32.0 : 38.0;
+    final size = widget.room < 520 ? 28.0 : 32.0;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3, // 큰 글자라 여기까지만 더 키운다
       child: Semantics(
@@ -603,7 +603,7 @@ class _DayPageState extends State<_DayPage> {
         Expanded(
           flex: 6,
           child: Padding(
-            padding: const EdgeInsets.only(top: 12), // 기울인 이름표가 위에서 잘리지 않게
+            padding: const EdgeInsets.only(top: 12), // 이름표가 위에 붙지 않게
             child: SizedBox(
               height: (widget.room - 24).clamp(260, 600),
               child: p.stage,
@@ -707,7 +707,10 @@ class _DayPageState extends State<_DayPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.only(right: 12),
+              ),
               onPressed: saving ? null : () => _unpin(l),
               icon: const Icon(Icons.lock_open, size: 18),
               label: const Text('고정 풀기'),
@@ -818,22 +821,7 @@ class _DayPageState extends State<_DayPage> {
                 ),
               ),
             ),
-            if (total > 1) ...[
-              const SizedBox(width: 10),
-              IconButton.filled(
-                tooltip: '다른 추천',
-                style: IconButton.styleFrom(
-                  fixedSize: const Size.square(56),
-                  backgroundColor: Colors.white,
-                  foregroundColor: inkColor,
-                ),
-                onPressed: saving
-                    ? null
-                    : () => setState(() => _turn[l.id] = (_at(l) + 1) % total),
-                // 다시 읽기(새로고침)와 헷갈리지 않게 '섞기' 그림을 쓴다
-                icon: const Icon(Icons.shuffle),
-              ),
-            ],
+            if (total > 1) ...[const SizedBox(width: 10), _shuffle(l, total)],
           ],
         ),
         if (roomy && asks != null) ...[const SizedBox(height: 10), asks],
@@ -863,6 +851,20 @@ class _DayPageState extends State<_DayPage> {
       ],
     );
   }
+
+  Widget _shuffle(_Look l, int total) => IconButton.filled(
+    tooltip: '다른 추천',
+    style: IconButton.styleFrom(
+      fixedSize: const Size.square(56),
+      backgroundColor: Colors.white,
+      foregroundColor: inkColor,
+    ),
+    onPressed: _saving.contains(l.id)
+        ? null
+        : () => setState(() => _turn[l.id] = (_at(l) + 1) % total),
+    // 다시 읽기(새로고침)와 헷갈리지 않게 '섞기' 그림을 쓴다
+    icon: const Icon(Icons.shuffle),
+  );
 }
 
 /// 고른 스타일의 옷이 이 코디에 없을 때 — 왜 없는지 사실대로 한 줄. 스타일을 안 골랐으면 null

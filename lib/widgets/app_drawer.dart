@@ -63,33 +63,25 @@ class _AppDrawerState extends State<AppDrawer> {
     final text = Theme.of(context).textTheme;
 
     return Drawer(
-      backgroundColor: Paper.lilac,
+      backgroundColor: Paper.plain,
       child: ListView(
         padding: EdgeInsets.fromLTRB(20, 12, 20, bottomOf(context)),
         children: [
           SafeArea(bottom: false, child: _Cover(vm.lastLoaded)),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (icon, label, page) in _pages)
-                ActionChip(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 14,
-                  ),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  avatar: Icon(icon),
-                  label: Text(label),
-                  onPressed: () {
-                    nav.pop();
-                    // 왜 움직이나: 고른 화면이 위에 새로 열렸음을 알린다. 움직임 줄이기면 바로 바뀐다
-                    nav.push(motionRoute<void>(context, page));
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 32),
+          for (final (icon, label, page) in _pages)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 50,
+              horizontalTitleGap: 14,
+              leading: Icon(icon, size: 22, color: inkColor),
+              title: Text(label, style: text.titleMedium),
+              onTap: () {
+                nav.pop();
+                // 왜 움직이나: 고른 화면이 위에 새로 열렸음을 알린다. 움직임 줄이기면 바로 바뀐다
+                nav.push(motionRoute<void>(context, page));
+              },
+            ),
+          const SizedBox(height: 24),
           Text('데모 상태 (옷장의 4상태 보기)', style: text.titleSmall),
           const SizedBox(height: 4),
           Wrap(
@@ -143,7 +135,7 @@ class _Cover extends StatelessWidget {
       if (items.isNotEmpty)
         ExcludeSemantics(child: StickerPile(items.take(3).toList())),
       const Padding(
-        padding: EdgeInsets.fromLTRB(0, 8, 0, 14),
+        padding: EdgeInsets.fromLTRB(0, 8, 0, 8),
         child: BigTitle('내 옷장'),
       ),
     ],

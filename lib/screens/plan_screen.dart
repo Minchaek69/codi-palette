@@ -14,6 +14,7 @@ import '../widgets/app_drawer.dart';
 import '../widgets/app_style.dart';
 import '../widgets/month_calendar.dart';
 import '../widgets/motion.dart';
+import '../widgets/pill_switch.dart';
 import '../widgets/outfit_card.dart';
 import '../widgets/state_views.dart';
 import 'diary_screen.dart';
@@ -58,15 +59,16 @@ class _PlanScreenState extends State<PlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = _PageSwitch(
-      diary: _diary,
+    final tabs = PillSwitch(
+      labels: const ('일정', '일기'),
+      second: _diary,
       onChanged: (diary) => setState(() => _diary = diary),
     );
     if (_diary) return DiaryScreen(title: tabs, initialDay: _picked);
 
     final home = context.read<HomeTab>();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (home.alive) home.planPaper.value = Paper.sage;
+      if (home.alive) home.planPaper.value = Paper.plain;
     });
     final vm = context.watch<PlanViewModel>();
     final weather = context.watch<WeatherViewModel>();
@@ -82,7 +84,7 @@ class _PlanScreenState extends State<PlanScreen> {
     final side = sideOf(context);
 
     return Scaffold(
-      backgroundColor: Paper.sage,
+      backgroundColor: Paper.plain,
       appBar: AppBar(title: tabs),
       drawer: const AppDrawer(),
       body: RefreshIndicator(
@@ -435,56 +437,4 @@ class _PlanCity extends StatelessWidget {
       ],
     );
   }
-}
-
-/// 일정 | 일기 — 고른 쪽만 흰 알약
-class _PageSwitch extends StatelessWidget {
-  const _PageSwitch({required this.diary, required this.onChanged});
-
-  final bool diary;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 40,
-    padding: const EdgeInsets.all(3),
-    decoration: ShapeDecoration(
-      color: inkColor.withValues(alpha: 0.07),
-      shape: const StadiumBorder(),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (value, label) in const [(false, '일정'), (true, '일기')])
-          Semantics(
-            button: true,
-            selected: diary == value,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChanged(value),
-              child: Container(
-                width: 76,
-                alignment: Alignment.center,
-                decoration: ShapeDecoration(
-                  color: diary == value ? Colors.white : null,
-                  shape: const StadiumBorder(),
-                ),
-                child: Text(
-                  label,
-                  textScaler: MediaQuery.textScalerOf(
-                    context,
-                  ).clamp(maxScaleFactor: 1.4),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 15,
-                    fontWeight: diary == value
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 }

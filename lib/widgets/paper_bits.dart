@@ -81,13 +81,13 @@ class NameText extends StatelessWidget {
   );
 }
 
-/// 옷 색으로 물들인 색지 — 채도를 낮추고 밝게 맞춰 먹색 글자가 늘 잘 읽힌다. 무채색 옷은 기본 색지
+/// 옷 색이 아주 옅게 비치는 바탕 — 먹색 글자가 늘 잘 읽힌다. 무채색 옷은 기본 바탕
 Color tintPaper(Color swatch) {
   final hsl = HSLColor.fromColor(swatch);
-  if (hsl.saturation < 0.08) return Paper.mist;
+  if (hsl.saturation < 0.08) return Paper.plain;
   return hsl
-      .withSaturation(hsl.saturation.clamp(0.0, 0.34))
-      .withLightness(0.86)
+      .withSaturation(hsl.saturation.clamp(0.0, 0.26))
+      .withLightness(0.93)
       .toColor();
 }
 

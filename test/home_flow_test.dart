@@ -77,7 +77,10 @@ void main() {
     await tester.tap(find.text('코디 추천 보기'));
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.wb_sunny), findsWidgets); // 오늘 탭
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      HomeTab.today,
+    );
     await tester.scrollUntilVisible(
       find.text('저녁 약속'),
       200,

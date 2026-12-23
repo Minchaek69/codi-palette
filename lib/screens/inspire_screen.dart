@@ -1353,7 +1353,7 @@ class _LookSectionState extends State<_LookSection> {
   }
 }
 
-/// 옷 스티커와 똑같이 가늘고 고른 흰 테두리를 두른 사진
+/// 모서리를 둥글린 사진
 class _PhotoSticker extends StatelessWidget {
   const _PhotoSticker({required this.child});
 

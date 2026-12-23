@@ -24,7 +24,7 @@ class ClosetScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Paper.lilac,
+    backgroundColor: Paper.plain,
     appBar: AppBar(title: const Text('종류 통계')),
     body: ItemsLoader(builder: (items) => _Stats(items)),
   );

@@ -16,7 +16,6 @@ import 'collage.dart';
 import 'color_match.dart' show colorDistance;
 import 'garment.dart';
 import 'motion.dart';
-import 'sticker.dart' show stickerOfItem;
 
 /// 옆으로 미는 목록을 마우스로도 끌 수 있게 한다. 앱 전체에 켜면 글 칸에서
 /// 마우스로 글자를 고를 수 없게 되어(화면이 대신 밀린다) 필요한 곳만 감싼다.
@@ -34,18 +33,15 @@ class MouseDrag extends StatelessWidget {
   );
 }
 
-/// 블록 바탕 — 옷 색을 차분하게 눌러 크게 깐다. 흰 옷은 조금 어둡게, 검은 옷은 조금 밝게 해서
-/// 스티커의 흰 테두리와 옷이 모두 또렷하다. [above]는 바로 위 블록의 색이고, 비슷하면 밝기를 벌린다.
+/// 블록 바탕 — 옷 색을 옅게 풀어 크게 깐다. 짙은 옷도 흰 옷도 바탕에 묻히지 않는다.
+/// [above]는 바로 위 블록의 색이고, 비슷하면 밝기를 벌린다.
 Color blockColor(Item? item, {Color? above}) {
   final own = HSLColor.fromColor(item == null ? _bare : _ownColor(item));
-  // 제 밝기에서 가까운 쪽부터 찾아 제 색을 덜 잃는다. 되도록 밝은 쪽으로 간다
-  for (var step = 0.0; step < 0.6; step += 0.01) {
+  // 제 밝기에서 가까운 쪽부터 찾는다
+  for (var step = 0.0; step < 0.2; step += 0.01) {
     for (final l in [own.lightness + step, own.lightness - step]) {
-      if (l < 0.22 || l > 0.85) continue;
+      if (l < 0.7 || l > 0.92) continue;
       final c = own.withLightness(l).toColor();
-      // 흰 글자에도 먹색 글자에도 어중간한 밝기는 넓게 깔면 탁하다
-      final y = c.computeLuminance();
-      if (y > 0.175 && y < 0.29) continue;
       if (above == null || colorDistance(c, above) >= blockGap) return c;
     }
   }
@@ -69,31 +65,24 @@ Color _ownColor(Item item) {
   final light = hsl.lightness;
   var hue = hsl.hue;
   var chroma = hsl.saturation * (1 - (2 * light - 1).abs());
-  final black = light < 0.2 && chroma < 0.06;
-  final dull = light < 0.36 && chroma < 0.12;
-  if (dull && item.name.contains('네이비')) {
-    (hue, chroma) = (222, 0.17); // 사진에서 읽은 짙은 색은 거의 회색이라 이름을 믿는다
-  } else if (dull && item.name.contains('브라운')) {
-    (hue, chroma) = (20, 0.14);
-  } else if (black || chroma < 0.025) {
-    (hue, chroma) = (
-      222,
-      black ? 0.08 : 0.055,
-    ); // 검정 · 회색 · 흰색은 죽은 회색 대신 먹빛이 돈다
-  } else {
-    // 짙은 옷일수록 색감을 되살린다 (짙은 갈색이 회색으로 보이지 않게). 넓은 면이라 너무 진하지 않게
-    final deep = (1 - light / 0.45).clamp(0.0, 1.0);
-    chroma = math.max(chroma, math.min(chroma * (1.1 + 3 * deep), 0.15));
+  if (light < 0.36 && chroma < 0.12) {
+    // 사진에서 읽은 짙은 색은 거의 회색이라 이름을 믿는다
+    if (item.name.contains('네이비')) (hue, chroma) = (222, 0.16);
+    if (item.name.contains('브라운')) (hue, chroma) = (22, 0.16);
   }
-  // 누런 중간색은 넓게 깔면 낡아 보여서 더 옅게 푼다
-  if (hue > 25 && hue < 70 && light > 0.36 && light < 0.75) chroma *= 0.7;
-  final l = black ? 0.27 : math.min(0.24 + light * 0.65, 0.84);
-  final s = (chroma / (1 - (2 * l - 1).abs())).clamp(0.0, 0.32);
-  return HSLColor.fromAHSL(1, hue, s, l).toColor();
+  // 흰 옷은 조금 어두운 바탕, 나머지는 밝은 바탕. 넓은 면이라 색은 아주 옅게
+  final l = light > 0.72 ? 0.78 : 0.86;
+  if (chroma < 0.04) return HSLColor.fromAHSL(1, 40, 0.05, l).toColor();
+  return HSLColor.fromAHSL(
+    1,
+    hue,
+    math.min(0.06 + chroma * 0.6, 0.2),
+    l,
+  ).toColor();
 }
 
-/// 이보다 가까운 두 색은 넓게 깔았을 때 한 덩어리로 보인다 (회색이면 밝기 0.12 차이)
-const blockGap = 92.0;
+/// 이보다 가까운 두 색은 넓게 깔았을 때 한 덩어리로 보인다
+const blockGap = 24.0;
 
 /// 색 위의 글자 — 어느 밝기에서도 대비 4.5:1을 넘는다
 Color textOn(Color c) {
@@ -102,7 +91,7 @@ Color textOn(Color c) {
   return l < 0.27 ? Colors.black : inkColor;
 }
 
-const _bare = Color(0xFF34373E); // 옷이 없는 자리
+const _bare = Color(0xFFDEDCD7); // 옷이 없는 자리
 
 class OutfitBlocks extends StatelessWidget {
   const OutfitBlocks({
@@ -399,16 +388,6 @@ class _Face extends StatelessWidget {
   static bool _isCut(Item i) =>
       i.image.isEmpty || isSticker(i.image) || i.image.startsWith(assetMark);
 
-  static const _tilts = [-5.0, 4.0, -5.0, 5.0]; // 위에서부터 번갈아 기울인다
-  static const _shift = [6.0, -4.0, 6.0, -4.0];
-
-  /// 긴 바지는 많이 눕혀 옆자리까지 쓴다. 치마 · 반바지는 이미 넓다
-  static double _tiltOf(Item i, BlockSlot slot) =>
-      slot == BlockSlot.bottom &&
-          !const {'치마', '미니스커트', '플리츠', '반바지'}.contains(stickerOfItem(i))
-      ? -24
-      : _tilts[slot.index];
-
   @override
   Widget build(BuildContext context) {
     final item = this.item;
@@ -478,12 +457,10 @@ class _Face extends StatelessWidget {
             else if (item != null)
               _sticker(
                 item,
-                left: side + left + _shift[slot.index],
+                left: side + left,
                 width: width - left - 8,
                 // 큰 글씨에서는 이름 줄을 비우고, 아니면 위 블록에 조금 걸친다
-                room: big
-                    ? height - under
-                    : height * (_tiltOf(item, slot) < -10 ? 1.2 : 1.1),
+                room: big ? height - under : height * 1.06,
               ),
             Positioned(
               left: side + 16,
@@ -511,25 +488,19 @@ class _Face extends StatelessWidget {
     );
   }
 
-  /// 스티커를 바닥에 맞춰 붙인다. 아래 블록이 덮으므로 넘치는 쪽은 늘 위다. [room]은 기울인 뒤의 높이
+  /// 옷을 바닥에 맞춰 세운다. 아래 블록이 덮으므로 넘치는 쪽은 늘 위다
   Widget _sticker(
     Item item, {
     required double left,
     required double width,
     required double room,
-  }) {
-    final tilt = _tiltOf(item, slot);
-    // 기울이면 가로 폭만큼 위아래로 더 나온다 (폭은 높이의 0.7~1.2배쯤)
-    final lean = math.sin(tilt.abs() * math.pi / 180) * (tilt < -10 ? 0.7 : 1);
-    final height = room / (1 + lean);
-    return Positioned(
-      left: left,
-      width: width,
-      bottom: (room - height) / 2 + 3,
-      height: height - 3,
-      child: Tilted(tilt, child: ItemPicture(item)),
-    );
-  }
+  }) => Positioned(
+    left: left,
+    width: width,
+    bottom: 3,
+    height: room - 6,
+    child: ItemPicture(item),
+  );
 }
 
 /// 이름이 [lines]줄 안에 낱말째 들어가는 가장 큰 글자와 그 너비 (한글은 아무 글자에서나 줄이 바뀐다)
@@ -663,10 +634,10 @@ class _EmptyBlock extends StatelessWidget {
       children: [
         Text(
           note ?? '${slot.label} 자리가 비어 있어요',
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: textOn(color)),
         ),
         TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          style: TextButton.styleFrom(foregroundColor: textOn(color)),
           onPressed: onAdd,
           icon: const Icon(Icons.add),
           label: Text('${slot.label} 추가'),

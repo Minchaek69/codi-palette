@@ -142,7 +142,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Paper.sage,
+      backgroundColor: Paper.plain,
       barrierLabel: '닫기',
       // 왜 움직이나: 적던 폼 위에 잠깐 얹힌 달력이라, 내리면 폼으로 돌아온다는 것을 알려 준다.
       sheetAnimationStyle: reduceMotion(context)
@@ -320,7 +320,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
     return PopScope(
       canPop: !_busy, // 저장이 끝나기 전에 나가 결과를 놓치지 않게
       child: Scaffold(
-        backgroundColor: Paper.sage,
+        backgroundColor: Paper.plain,
         appBar: AppBar(
           toolbarHeight: 52,
           title: Text(

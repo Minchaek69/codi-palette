@@ -188,7 +188,7 @@ class _ShopScreenState extends State<ShopScreen> {
     final plans = context.watch<PlanViewModel>();
     final seen = context.select<HomeTab, bool>((t) => t.index == HomeTab.shop);
     return Scaffold(
-      backgroundColor: Paper.butter,
+      backgroundColor: Paper.plain,
       appBar: AppBar(
         actions: [
           IconButton(

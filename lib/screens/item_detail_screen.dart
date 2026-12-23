@@ -106,6 +106,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         appBar: AppBar(
           actions: [
             IconButton(
+              tooltip: '수정',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _deleting ? null : _edit,
+            ),
+            IconButton(
               tooltip: '삭제',
               icon: const Icon(Icons.delete_outline),
               onPressed: _deleting ? null : _delete,
@@ -132,48 +137,34 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 ),
               ],
               const SizedBox(height: 24),
-              Row(
-                children: [
-                  // 아직 사지 않은 위시는 최애로 담을 수 없다
-                  if (_card.owned) ...[
+              // 아직 사지 않은 위시는 최애로 담거나 입을 날을 정할 수 없다
+              if (_card.owned) ...[
+                Row(
+                  children: [
                     Expanded(
                       child: FilledButton.icon(
-                        // 여기서 누르면 목록의 하트와 위쪽 하트 숫자도 같이 바뀐다
                         onPressed: _deleting
                             ? null
-                            : () => toggleFavorite(context, _card),
-                        icon: Icon(
-                          liked ? Icons.favorite : Icons.favorite_border,
-                        ),
-                        label: Text(liked ? '최애 빼기' : '최애로 담기'),
+                            : () => Navigator.of(context).push(
+                                motionRoute<void>(
+                                  context,
+                                  StyleOneScreen(start: _card),
+                                ),
+                              ),
+                        icon: const Icon(Icons.checkroom),
+                        label: const Text('이 옷으로 코디'),
                       ),
                     ),
                     const SizedBox(width: 10),
+                    // 여기서 누르면 목록의 하트와 위쪽 하트 숫자도 같이 바뀐다
+                    RoundButton(
+                      tooltip: liked ? '최애 빼기' : '최애로 담기',
+                      icon: liked ? Icons.favorite : Icons.favorite_border,
+                      onPressed: _deleting
+                          ? null
+                          : () => toggleFavorite(context, _card),
+                    ),
                   ],
-                  RoundButton(
-                    tooltip: '수정',
-                    icon: Icons.edit,
-                    onPressed: _deleting ? null : _edit,
-                  ),
-                ],
-              ),
-              if (_card.owned) ...[
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: inkColor,
-                  ),
-                  onPressed: _deleting
-                      ? null
-                      : () => Navigator.of(context).push(
-                          motionRoute<void>(
-                            context,
-                            StyleOneScreen(start: _card),
-                          ),
-                        ),
-                  icon: const Icon(Icons.checkroom),
-                  label: const Text('이 옷으로 코디'),
                 ),
                 const SizedBox(height: 10),
                 WearDays(_card, enabled: !_deleting),
@@ -193,7 +184,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 }
 
-/// 색 이름 · 종류 · 품번 — 색은 작은 점으로 함께 보여 준다
+/// 색 이름 · 종류 · 두께 · 분위기 · 품번 — 색은 작은 점으로 함께 보여 준다
 class _Facts extends StatelessWidget {
   const _Facts(this.card);
 
@@ -202,7 +193,6 @@ class _Facts extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const SizedBox(width: 4),
       Tooltip(
         message: card.hex.toUpperCase(),
         excludeFromSemantics: true,
@@ -222,6 +212,8 @@ class _Facts extends StatelessWidget {
           [
             colorNameOfItem(card),
             card.category,
+            warmthLabels[card.warmth]!,
+            card.look,
             if (card.code.isNotEmpty) card.code,
           ].join(' · '),
           style: Theme.of(context).textTheme.titleSmall,
@@ -231,7 +223,7 @@ class _Facts extends StatelessWidget {
   );
 }
 
-/// 큰 스티커와, 그 가장자리에 비뚤게 붙인 이름표
+/// 큰 옷 사진. 위시면 이름표를 붙인다
 class _Hero extends StatelessWidget {
   const _Hero(this.card);
 
@@ -240,7 +232,7 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      // 낮은 화면에서도 '최애로 담기'까지 한눈에 보이게 화면 높이의 절반까지만
+      // 낮은 화면에서도 '이 옷으로 코디'까지 한눈에 보이게 화면 높이의 절반까지만
       final ratio = stickerRatio(card);
       final height = math.min(
         box.maxWidth * 0.94 * ratio,
@@ -261,28 +253,14 @@ class _Hero extends StatelessWidget {
               height: height,
               child: Hero(
                 tag: 'item-${card.id}',
-                child: Tilted(-5, child: ItemPicture(card, radius: 24)),
+                child: ItemPicture(card, radius: 24),
               ),
-            ),
-            Positioned(
-              right: math.max(0, edge - 52),
-              top: height * 0.3,
-              child: StickerTag(
-                '두께 · ${warmthLabels[card.warmth]}',
-                tilt: 7,
-                light: true,
-              ),
-            ),
-            Positioned(
-              left: math.max(0, edge - 52),
-              bottom: height * 0.04,
-              child: StickerTag('분위기 · ${card.look}', tilt: -6, light: true),
             ),
             if (!card.owned)
               Positioned(
                 left: math.max(0, edge - 52),
                 top: height * 0.02,
-                child: const StickerTag('위시', tilt: -8),
+                child: const StickerTag('위시'),
               ),
           ],
         ),

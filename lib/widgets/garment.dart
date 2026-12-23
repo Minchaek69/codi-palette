@@ -11,6 +11,10 @@ import 'sticker.dart';
 /// 앱에 함께 넣어 둔 사진 스티커를 가리키는 말머리 (예: asset:knit-01)
 const assetMark = 'asset:';
 
+/// 말머리가 붙은 이름 → 앱에 든 그림 파일
+String assetFile(String src) =>
+    'assets/closet/${src.substring(assetMark.length)}.webp';
+
 final _photoBytes = <String, Uint8List>{}; // 다시 그릴 때마다 디코딩하지 않게 보관
 
 /// 아이템의 사진. 사진이 없거나 열리지 않으면 [fallback]을 보여 준다.
@@ -45,7 +49,7 @@ class ItemPhoto extends StatelessWidget {
   ImageProvider? _provider() {
     final src = item.image;
     if (src.startsWith(assetMark)) {
-      return AssetImage('assets/closet/${src.substring(assetMark.length)}.png');
+      return AssetImage(assetFile(src));
     }
     if (src.startsWith('https://')) {
       return NetworkImage(
@@ -66,7 +70,7 @@ class ItemPhoto extends StatelessWidget {
   }
 }
 
-/// 옷 한 벌의 스티커 — 오려 낸 사진은 그대로, 오리지 못한 사진은 흰 테두리를 두른 네모로,
+/// 옷 한 벌의 스티커 — 오려 낸 사진은 그대로, 오리지 못한 사진은 모서리가 둥근 네모로,
 /// 사진이 없으면 이름과 종류에 맞는 도안(sticker.dart)을 옷 색으로 그린다.
 class ItemPicture extends StatelessWidget {
   const ItemPicture(this.item, {super.key, this.radius = 14});
@@ -82,25 +86,9 @@ class ItemPicture extends StatelessWidget {
     if (isSticker(src) || src.startsWith(assetMark)) {
       return ItemPhoto(item, fit: BoxFit.contain, fallback: drawn);
     }
-    return LayoutBuilder(
-      builder: (context, box) => Container(
-        padding: EdgeInsets.all((box.biggest.shortestSide * 0.045).clamp(2, 8)),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x2622252C),
-              blurRadius: 6,
-              offset: Offset(0, 2),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius * 0.75),
-          child: SizedBox.expand(child: ItemPhoto(item, fallback: drawn)),
-        ),
-      ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox.expand(child: ItemPhoto(item, fallback: drawn)),
     );
   }
 }

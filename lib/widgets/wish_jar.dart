@@ -25,7 +25,7 @@ const jarFront = 14;
 /// 항아리 안에서 옷 하나가 놓인 자리
 typedef JarSpot = ({Offset center, Size size, double angle});
 
-/// 오리지 못해 네모난 채로 둔 사진인지 (흰 테두리를 두른 사진으로 보인다)
+/// 오리지 못해 네모난 채로 둔 사진인지
 bool isPlainPhoto(String src) =>
     src.isNotEmpty && !isSticker(src) && !src.startsWith(assetMark);
 
@@ -65,9 +65,7 @@ double pictureAspect(Item i) {
 
 /// 앱에 든 사진이 열리면 진짜 비율을 한 번 알려 준다. 이미 열려 있으면 바로(now = true)
 void watchAsset(String src, void Function(double aspect, bool now) then) {
-  final stream = AssetImage(
-    'assets/closet/${src.substring(assetMark.length)}.png',
-  ).resolve(ImageConfiguration.empty);
+  final stream = AssetImage(assetFile(src)).resolve(ImageConfiguration.empty);
   late final ImageStreamListener listener;
   listener = ImageStreamListener((info, sync) {
     final a = info.image.width / info.image.height;
@@ -475,7 +473,6 @@ class _Glass {
 
   final double w;
   double get h => w * 1.13;
-  double get line => w * 0.021; // 흰 테두리 굵기
   double get corner => w * 0.17;
 
   Rect get inside => Rect.fromLTRB(w * 0.055, w * 0.335, w * 0.945, w * 1.075);
@@ -517,35 +514,46 @@ class _Glass {
   );
 }
 
-/// 뒤쪽 유리 — 옷보다 먼저 그린다
+/// 뒤쪽 유리 — 옷보다 먼저 그린다. 바닥 그림자와, 가장자리로 갈수록 짙어지는 맑은 유리
 class _BackGlass extends CustomPainter {
   const _BackGlass();
 
   @override
   void paint(Canvas canvas, Size size) {
     final g = _Glass(size.width);
-    final shape = Path.combine(
-      PathOperation.union,
-      g.body,
-      Path()..addRRect(g.rim),
-    );
+    final area = g.body.getBounds();
     canvas
-      ..drawPath(
-        shape.shift(Offset(0, g.w * 0.012)),
+      ..drawOval(
+        Rect.fromCenter(
+          center: Offset(g.w / 2, g.w * 1.1),
+          width: g.w * 0.84,
+          height: g.w * 0.05,
+        ),
         Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = g.line * 1.5
-          ..color = const Color(0x2422252C)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, g.w * 0.014),
+          ..color = const Color(0x3322252C)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, g.w * 0.02),
       )
-      ..drawPath(g.body, Paint()..color = const Color(0xBFF5F8FA));
+      ..drawPath(
+        g.body,
+        Paint()
+          ..shader = const LinearGradient(
+            stops: [0, 0.14, 0.5, 0.86, 1],
+            colors: [
+              Color(0xFFDDE3E6),
+              Color(0xFFF3F6F7),
+              Color(0xFFFDFEFE),
+              Color(0xFFF3F6F7),
+              Color(0xFFDDE3E6),
+            ],
+          ).createShader(area),
+      );
   }
 
   @override
   bool shouldRepaint(_BackGlass old) => false;
 }
 
-/// 앞쪽 유리 — 옷 위에 두꺼운 흰 테두리와 빛 한 줄을 얹는다
+/// 앞쪽 유리 — 옷 위에 가는 윤곽선과 왼쪽 빛 한 줄만 얹는다
 class _FrontGlass extends CustomPainter {
   const _FrontGlass();
 
@@ -553,39 +561,25 @@ class _FrontGlass extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final g = _Glass(size.width);
     final w = g.w;
-    final white = Paint()
+    final line = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = g.line
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round
-      ..color = Colors.white;
+      ..strokeWidth = math.max(1, w * 0.0035)
+      ..color = const Color(0xFFB9C2C8);
     canvas
-      ..drawPath(g.body, white)
-      ..drawRRect(g.rim, Paint()..color = const Color(0xFFFAF8F1))
-      ..drawRRect(g.rim, white);
-    final shine = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = w * 0.03
-      ..color = const Color(0xB8FFFFFF);
-    canvas
+      ..drawPath(g.body, line)
+      ..drawRRect(g.rim, Paint()..color = const Color(0xF2F7F9FA))
+      ..drawRRect(g.rim, line)
       ..drawPath(
         Path()
-          ..moveTo(w * 0.095, w * 0.60)
-          ..lineTo(w * 0.095, w * 0.43)
-          ..quadraticBezierTo(w * 0.097, w * 0.365, w * 0.155, w * 0.335),
-        shine,
-      )
-      ..drawLine(
-        Offset(w * 0.095, w * 0.675),
-        Offset(w * 0.095, w * 0.69),
-        shine,
-      )
-      ..drawPath(
-        Path()
-          ..moveTo(w * 0.915, w * 0.9)
-          ..quadraticBezierTo(w * 0.91, w * 1.01, w * 0.81, w * 1.045),
-        shine..strokeWidth = w * 0.018,
+          ..moveTo(w * 0.085, w * 0.86)
+          ..lineTo(w * 0.085, w * 0.45)
+          ..quadraticBezierTo(w * 0.087, w * 0.355, w * 0.16, w * 0.315),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = w * 0.02
+          ..color = const Color(0xCCFFFFFF)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.004),
       );
   }
 
@@ -970,15 +964,18 @@ class _WishJarState extends State<WishJar>
       ? Curves.easeOut.transform(t / 0.16)
       : 1 - Curves.easeInOut.transform(((t - 0.55) / 0.45).clamp(0.0, 1.0));
 
-  /// 비스듬히 열어 둔 뚜껑
+  /// 뚜껑 — 새 옷이 들어올 때만 열린다
   Widget _lid(double w, double lift) => Positioned(
     // 새 옷이 들어가는 동안 오른쪽 끝을 딛고 일어선다 (항아리 너비를 넘지 않는다)
-    left: w * (0.38 + lift * 0.11),
-    top: w * (0.01 - lift * 0.14),
-    width: w * 0.58,
-    height: w * 0.12,
+    left: w * (0.15 + lift * 0.34),
+    top: w * (0.055 - lift * 0.14),
+    width: w * 0.7,
+    height: w * 0.085,
     child: IgnorePointer(
-      child: Tilted(-10 + lift * 66, child: const CustomPaint(painter: _Lid())),
+      child: Transform.rotate(
+        angle: (lift * 56) * math.pi / 180,
+        child: const CustomPaint(painter: _Lid()),
+      ),
     ),
   );
 
@@ -1033,53 +1030,37 @@ class _WishJarState extends State<WishJar>
   }
 }
 
-/// 뚜껑 — 윗면과 옆면 두 조각. 스티커처럼 흰 테두리를 두른다
+/// 뚜껑 — 매끈한 먹색 금속 한 장
 class _Lid extends CustomPainter {
   const _Lid();
 
-  static const _top = Color(0xFFA9B7C6);
-  static const _side = Color(0xFF8799AD);
-
   @override
   void paint(Canvas canvas, Size size) {
-    final (w, h) = (size.width, size.height);
-    final top = RRect.fromLTRBAndCorners(
-      w * 0.05,
-      h * 0.06,
-      w * 0.95,
-      h * 0.5,
-      topLeft: Radius.circular(h * 0.4),
-      topRight: Radius.circular(h * 0.4),
+    final box = Offset.zero & size;
+    final shape = RRect.fromRectAndRadius(
+      box,
+      Radius.circular(size.height * 0.28),
     );
-    final side = RRect.fromLTRBR(0, h * 0.4, w, h, Radius.circular(h * 0.2));
-    final shape = Path.combine(
-      PathOperation.union,
-      Path()..addRRect(top),
-      Path()..addRRect(side),
-    );
-    final edge = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.055
-      ..strokeJoin = StrokeJoin.round;
     canvas
-      ..drawPath(
-        shape.shift(Offset(0, h * 0.06)),
+      ..drawRRect(
+        shape.shift(Offset(0, size.height * 0.08)),
         Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w * 0.055
-          ..color = const Color(0x2422252C)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+          ..color = const Color(0x3322252C)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
       )
-      ..drawPath(shape, edge..color = Colors.white)
-      ..drawRRect(top, Paint()..color = _top)
-      ..drawRRect(side, Paint()..color = _side);
-    final rib = Paint()
-      ..strokeWidth = w * 0.012
-      ..strokeCap = StrokeCap.round
-      ..color = const Color(0x40FFFFFF);
-    for (var x = 0.08; x < 0.95; x += 0.07) {
-      canvas.drawLine(Offset(w * x, h * 0.56), Offset(w * x, h * 0.84), rib);
-    }
+      ..drawRRect(
+        shape,
+        Paint()
+          ..shader = const LinearGradient(
+            stops: [0, 0.2, 0.55, 1],
+            colors: [
+              Color(0xFF2B2F37),
+              Color(0xFF565C67),
+              Color(0xFF343942),
+              Color(0xFF22252C),
+            ],
+          ).createShader(box),
+      );
   }
 
   @override
@@ -1149,7 +1130,7 @@ class _AllWishes extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
     return Scaffold(
-      backgroundColor: Paper.butter,
+      backgroundColor: Paper.plain,
       appBar: AppBar(),
       body: CustomScrollView(
         slivers: [

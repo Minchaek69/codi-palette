@@ -664,7 +664,7 @@ void main() {
     });
 
     testWidgets('낮은 화면에서도 신발까지 온전히 보이고, 네 블록이 똑같이 줄어든다', (tester) async {
-      await open(tester, size: const Size(360, 640));
+      await open(tester, size: const Size(360, 600));
       final top = tester.getTopLeft(find.byType(OutfitBlocks)).dy;
       final bottom = tester.getBottomLeft(find.byType(OutfitBlocks)).dy;
       expect(
@@ -823,7 +823,7 @@ void main() {
     });
   });
 
-  test('블록 색 위의 글자는 어떤 옷 색에서도 대비 4.5:1을 넘고, 흰 테두리가 보인다', () {
+  test('블록 색 위의 글자는 어떤 옷 색에서도 대비 4.5:1을 넘는다', () {
     double contrast(Color a, Color b) {
       final (x, y) = (a.computeLuminance(), b.computeLuminance());
       return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
@@ -836,7 +836,6 @@ void main() {
       expect(contrast(item.swatch, textOn(item.swatch)), greaterThan(4.5));
       final back = blockColor(item);
       expect(contrast(back, textOn(back)), greaterThan(4.5), reason: hex);
-      expect(contrast(back, Colors.white), greaterThan(1.3), reason: hex);
       expect(contrast(back, Paper.night), greaterThan(1.3), reason: hex);
     }
   });
@@ -859,7 +858,6 @@ void main() {
       for (var i = 0; i < colors.length; i++) {
         final c = colors[i];
         expect(contrast(c, textOn(c)), greaterThan(4.5), reason: '$blocks');
-        expect(contrast(c, Colors.white), greaterThan(1.3));
         if (i == 0) continue;
         expect(
           colorDistance(c, colors[i - 1]),
@@ -891,16 +889,7 @@ void main() {
       expect(blockColors(dress), hasLength(3));
     });
 
-    test('똑같은 회색이 이웃하면 밝기가 0.12 가까이 벌어진다', () {
-      final colors = blockColors(
-        wear('#141416', '#141416', '#141416', '#141416'),
-      ).values.map((c) => HSLColor.fromColor(c).lightness).toList();
-      for (var i = 1; i < 4; i++) {
-        expect((colors[i] - colors[i - 1]).abs(), greaterThan(0.115));
-      }
-    });
-
-    test('짙은 옷도 제 색으로 보인다: 갈색은 갈색, 남색은 남색, 검정은 먹빛', () {
+    test('짙은 옷도 제 색으로 보인다: 갈색은 갈색, 남색은 남색, 검정은 밝은 바탕', () {
       HSLColor of(String name, String hex) =>
           HSLColor.fromColor(blockColor(_item('x', name, '하의', hex: hex)));
       final brown = of('다크브라운 슬랙스', '#433F3B');
@@ -910,8 +899,8 @@ void main() {
       expect(navy.hue, inInclusiveRange(210, 235));
       expect(navy.saturation, greaterThan(0.15));
       final ink = of('블랙 코트', '#121315');
-      expect(ink.hue, inInclusiveRange(210, 235));
-      expect(ink.lightness, lessThan(0.3));
+      expect(ink.saturation, lessThan(0.1));
+      expect(ink.lightness, greaterThan(0.8)); // 검은 옷이 묻히지 않는다
     });
   });
 }

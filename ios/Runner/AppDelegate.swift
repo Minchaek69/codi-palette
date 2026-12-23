@@ -130,20 +130,20 @@ final class PhotoPicker: NSObject, UIImagePickerControllerDelegate, UINavigation
 /// 못 찾거나 쓸 수 없는 기기면 nil을 돌려주고, 앱이 Dart 방식(photo_cutout.dart)으로 다시 해 본다.
 enum Cutout {
   static func run(
-    _ data: Data?, side: CGFloat = 420, edge: CGFloat = 0.028, _ result: @escaping FlutterResult
+    _ data: Data?, side: CGFloat = 640, edge: CGFloat? = nil, _ result: @escaping FlutterResult
   ) {
     guard #available(iOS 17.0, *), let data else {
       result(nil)
       return
     }
     DispatchQueue.global(qos: .userInitiated).async {
-      let png = try? sticker(data, side: side, edge: side * edge)
+      let png = try? sticker(data, side: side, outline: edge.map { side * $0 })
       DispatchQueue.main.async { result(png.map { FlutterStandardTypedData(bytes: $0) }) }
     }
   }
 
   @available(iOS 17.0, *)
-  private static func sticker(_ data: Data, side: CGFloat, edge: CGFloat) throws -> Data? {
+  private static func sticker(_ data: Data, side: CGFloat, outline: CGFloat?) throws -> Data? {
     guard let photo = CIImage(data: data, options: [.applyOrientationProperty: true]) else { return nil }
     let handler = VNImageRequestHandler(ciImage: photo)
     let request = VNGenerateForegroundInstanceMaskRequest()
@@ -151,10 +151,26 @@ enum Cutout {
     guard let found = request.results?.first, !found.allInstances.isEmpty else { return nil }
     let cut = CIImage(cvPixelBuffer: try found.generateMaskedImage(
       ofInstances: found.allInstances, from: handler, croppedToInstancesExtent: true))
+    let edge = outline ?? side * 0.03  // 테두리나 그림자가 들어갈 여백
     let scale = min(1, (side - 2 * edge) / max(cut.extent.width, cut.extent.height))
     let small = cut.transformed(by: .init(scaleX: scale, y: scale))
     let box = small.extent.insetBy(dx: -edge - 2, dy: -edge - 2)
-    // 오린 모양을 조금 부풀려 하얗게 칠하면 스티커 테두리가 된다
+    guard outline != nil else {
+      // 옷은 테두리 없이, 옅은 그림자만 조금 아래에 깐다
+      let dark = CIFilter.colorMatrix()
+      dark.inputImage = small
+      let none = CIVector(x: 0, y: 0, z: 0, w: 0)
+      (dark.rVector, dark.gVector, dark.bVector) = (none, none, none)
+      dark.aVector = CIVector(x: 0, y: 0, z: 0, w: 0.26)
+      guard
+        let shade = dark.outputImage?.transformed(by: .init(translationX: 0, y: -side * 0.008))
+          .applyingGaussianBlur(sigma: side * 0.009),
+        let space = CGColorSpace(name: CGColorSpace.sRGB)
+      else { return nil }
+      return CIContext().pngRepresentation(
+        of: small.composited(over: shade).cropped(to: box), format: .RGBA8, colorSpace: space)
+    }
+    // 전신 사진: 오린 모양을 조금 부풀려 하얗게 칠하면 스티커 테두리가 된다
     let grow = CIFilter.morphologyMaximum()
     grow.inputImage = small.composited(over: CIImage(color: .clear).cropped(to: box))
     grow.radius = Float(edge)

@@ -24,9 +24,9 @@ class HomeTab extends ChangeNotifier {
   int _index;
   int get index => _index;
 
-  /// 오늘(날씨마다 다르다) · 일정(일기를 펼치면 그 쪽의 색) 화면의 종이색과 메뉴(☰)가 열렸는지 — 떠 있는 탭이 보고 맞춘다
+  /// 오늘(날씨마다 다르다) · 일정(일기를 펼치면 그 쪽의 색) 화면의 종이색과 메뉴(☰)가 열렸는지 — 아래 탭이 보고 맞춘다
   final todayPaper = ValueNotifier<Color>(Paper.mist);
-  final planPaper = ValueNotifier<Color>(Paper.sage);
+  final planPaper = ValueNotifier<Color>(Paper.plain);
   final menuOpen = ValueNotifier<bool>(false);
 
   bool alive = true; // 앱이 닫힌 뒤에 온 알림을 버린다
@@ -131,7 +131,7 @@ class _HomeShellState extends State<HomeShell> {
       canPop: tab.index == HomeTab.today,
       onPopInvokedWithResult: _onBack,
       child: Scaffold(
-        // 내용이 떠 있는 탭 뒤로 지나간다. 가려지는 높이는 bottomOf(context)로 비운다
+        // 내용이 아래 탭 뒤로 지나간다. 가려지는 높이는 bottomOf(context)로 비운다
         extendBody: true,
         body: _WithBarInset(
           child: IndexedStack(
@@ -143,39 +143,9 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
         ),
-        bottomNavigationBar: _FloatingBar(
+        bottomNavigationBar: _WordBar(
           tab: tab,
-          child: NavigationBar(
-            selectedIndex: tab.index,
-            onDestinationSelected: tab.go,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.wb_sunny_outlined),
-                selectedIcon: Icon(Icons.wb_sunny),
-                label: '오늘',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.checkroom_outlined),
-                selectedIcon: Icon(Icons.checkroom),
-                label: '옷장',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.auto_awesome_mosaic_outlined),
-                selectedIcon: Icon(Icons.auto_awesome_mosaic),
-                label: '영감',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.calendar_month_outlined),
-                selectedIcon: Icon(Icons.calendar_month),
-                label: '일정',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.shopping_bag_outlined),
-                selectedIcon: Icon(Icons.shopping_bag),
-                label: '쇼핑',
-              ),
-            ],
-          ),
+          destinations: const ['오늘', '옷장', '영감', '일정', '쇼핑'],
         ),
       ),
     );
@@ -184,9 +154,9 @@ class _HomeShellState extends State<HomeShell> {
 
 /// 종이색이 늘 같은 탭 (오늘 · 일정 탭의 색은 HomeTab이 들고 있다)
 const _papers = {
-  HomeTab.closet: Paper.lilac,
+  HomeTab.closet: Paper.plain,
   HomeTab.inspire: Paper.night,
-  HomeTab.shop: Paper.butter,
+  HomeTab.shop: Paper.plain,
 };
 
 /// 떠 있는 버튼(FAB)도 탭 위에 놓이도록 탭 높이를 안전 영역으로 알린다
@@ -207,18 +177,19 @@ class _WithBarInset extends StatelessWidget {
   }
 }
 
-/// 화면 아래에 떠 있는 알약 모양 탭
-class _FloatingBar extends StatelessWidget {
-  const _FloatingBar({required this.child, required this.tab});
+/// 화면 맨 아래에 글자만 놓는 얇은 탭 — 상자와 그림을 빼서 그만큼 옷에 자리를 준다
+class _WordBar extends StatelessWidget {
+  const _WordBar({required this.tab, required this.destinations});
 
-  final Widget child;
   final HomeTab tab;
+  final List<String> destinations;
+
+  static const _height = 44.0; // 손가락으로 누르기에 가장 작은 높이
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([tab.todayPaper, tab.planPaper, tab.menuOpen]),
-    child: _pill(context),
-    builder: (context, pill) {
+    builder: (context, _) {
       final paper =
           _papers[tab.index] ??
           (tab.index == HomeTab.plan ? tab.planPaper : tab.todayPaper).value;
@@ -235,8 +206,7 @@ class _FloatingBar extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // 알약 옆과 아래로 글자가 반쯤 잘려 보이지 않게 종이색으로 덮는다.
-                // 알약 바로 위 10px에서 흐려진다 (그 위의 버튼은 건드리지 않는다)
+                // 지나가는 글자가 탭 글자와 겹쳐 보이지 않게 종이색으로 덮고, 위쪽 10px에서 흐려진다
                 Positioned(
                   left: 0,
                   right: 0,
@@ -248,14 +218,14 @@ class _FloatingBar extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          stops: const [0, 0.09],
+                          stops: const [0, 0.14],
                           colors: [paper.withValues(alpha: 0), paper],
                         ),
                       ),
                     ),
                   ),
                 ),
-                pill!,
+                _words(context, onDark: paper.computeLuminance() < 0.3),
               ],
             ),
           ),
@@ -264,39 +234,77 @@ class _FloatingBar extends StatelessWidget {
     },
   );
 
-  Widget _pill(BuildContext context) => SafeArea(
-    top: false,
-    minimum: const EdgeInsets.only(bottom: 12),
-    child: Center(
-      heightFactor: 1,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        margin: const EdgeInsets.symmetric(horizontal: 20),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(32),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x2422252C),
-              blurRadius: 20,
-              offset: Offset(0, 6),
+  Widget _words(BuildContext context, {required bool onDark}) {
+    final ink = onDark ? Colors.white : inkColor;
+    // 홈 표시줄 위의 빈자리는 조금 겹쳐 쓴다. 표시줄 자체는 가리지 않는다
+    final safe = MediaQuery.paddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: safe > 14 ? safe - 14 : safe + 4),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: MediaQuery.removePadding(
+            context: context,
+            removeBottom: true,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.35,
+              child: NavigationBar(
+                height: _height,
+                backgroundColor: Colors.transparent,
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
+                selectedIndex: tab.index,
+                onDestinationSelected: tab.go,
+                destinations: [
+                  for (final (n, word) in destinations.indexed)
+                    NavigationDestination(
+                      icon: _Word(word, ink, selected: n == tab.index),
+                      label: '', // 글자는 icon 자리에 한 번만 둔다
+                      tooltip: '', // 글자가 이미 보여 말풍선은 필요 없다
+                    ),
+                ],
+              ),
             ),
-          ],
-        ),
-        // 둥근 모서리 안에서 다시 안전 영역만큼 벌어지지 않게 한다
-        child: MediaQuery.removePadding(
-          context: context,
-          removeBottom: true,
-          // 양 끝 탭의 먹색 표시가 알약 모서리에 붙지 않게 안쪽으로 들인다
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: MediaQuery.sizeOf(context).width < 360 ? 4 : 10,
-            ),
-            child: child,
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 탭 글자 하나 — 보는 탭은 굵은 글자와 아래 점으로 알린다 (색만으로 알리지 않는다)
+class _Word extends StatelessWidget {
+  const _Word(this.word, this.ink, {required this.selected});
+
+  final String word;
+  final Color ink;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: 7),
+        Text(
+          word,
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.2,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+            color: selected ? ink : ink.withValues(alpha: 0.62),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Container(
+          width: 4,
+          height: 4,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: selected ? ink : Colors.transparent,
+          ),
+        ),
+      ],
     ),
   );
 }

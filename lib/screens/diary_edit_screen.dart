@@ -812,7 +812,7 @@ class _CuttingTag extends StatelessWidget {
       const SizedBox(height: 10),
       Semantics(
         liveRegion: true,
-        child: const StickerTag('나만 오리는 중…', icon: Icons.content_cut, tilt: -3),
+        child: const StickerTag('나만 오리는 중…', icon: Icons.content_cut),
       ),
       const SizedBox(height: 6),
       FilledButton(
@@ -829,7 +829,7 @@ class _CuttingTag extends StatelessWidget {
   );
 }
 
-/// 아래에 떠 있는 흰 알약 (앱의 아래 탭과 같은 모양)
+/// 아래에 떠 있는 흰 알약
 class _Bar extends StatelessWidget {
   const _Bar(this.tools);
 

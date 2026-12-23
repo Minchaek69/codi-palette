@@ -23,7 +23,7 @@ class PaletteScreen extends StatelessWidget {
     final items = vm.paletteItems;
 
     return Scaffold(
-      backgroundColor: Paper.lilac,
+      backgroundColor: Paper.plain,
       appBar: AppBar(),
       body: ItemsLoader(
         builder: (all) => items.isEmpty

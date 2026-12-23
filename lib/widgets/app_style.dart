@@ -1,5 +1,5 @@
-// 화면의 색 · 글자 · 모양을 정하는 곳. 스티커북처럼 색지 위에 오린 옷을 붙인다.
-// 색지는 탭마다 다른 저채도 색 하나, 글자와 버튼은 먹색 하나 → 옷과 사진의 색이 가장 또렷하다.
+// 화면의 색 · 글자 · 모양을 정하는 곳. 매장 진열대처럼 바탕은 비우고 옷만 또렷하게 둔다.
+// 바탕은 어느 탭이나 같은 옅은 종이색, 글자와 버튼은 먹색 하나 → 화면에서 색을 가진 것은 옷뿐이다.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,18 +7,16 @@ import '../models/weather.dart';
 
 const inkColor = Color(0xFF22252C);
 
-/// 바탕 색지
+/// 바탕색 — 날씨만 아주 옅게 비친다
 abstract final class Paper {
-  static const mist = Color(0xFFDFE3EA); // 오늘 (추운 날) · 기본
-  static const rain = Color(0xFFD9DBE4); // 비 · 눈
-  static const warm = Color(0xFFF1DFE0); // 더운 날
-  static const lilac = Color(0xFFE4DFE9); // 옷장
-  static const sage = Color(0xFFDDE4DB); // 일정
-  static const butter = Color(0xFFF0F0DC); // 쇼핑
+  static const mist = Color(0xFFF1F3F5); // 오늘 (추운 날) · 기본
+  static const rain = Color(0xFFECEEF2); // 비 · 눈
+  static const warm = Color(0xFFF8F2EF); // 더운 날
+  static const plain = Color(0xFFF5F4F1); // 옷장 · 일정 · 쇼핑과 그 안의 화면
   static const night = Color(0xFF17181B); // 영감
 }
 
-/// 오늘 화면의 색지 — 추우면 하늘빛, 더우면 분홍빛, 비 · 눈이면 잿빛
+/// 오늘 화면의 바탕 — 추우면 푸른 기, 더우면 따뜻한 기, 비 · 눈이면 조금 어둡게
 Color weatherPaper(DayWeather w) => w.isWet
     ? Paper.rain
     : w.feels >= 18
@@ -31,7 +29,7 @@ double sideOf(BuildContext context) {
   return side > 16 ? side : 16;
 }
 
-/// 목록 맨 아래 여백 — 떠 있는 아래 탭에 마지막 줄이 가리지 않게
+/// 목록 맨 아래 여백 — 아래 탭에 마지막 줄이 가리지 않게
 double bottomOf(BuildContext context) =>
     MediaQuery.paddingOf(context).bottom + 24;
 
@@ -73,11 +71,11 @@ ThemeData buildAppTheme() {
   return base.copyWith(
     scaffoldBackgroundColor: bg,
     textTheme: text.copyWith(
-      displaySmall: tight(text.displaySmall, 40, FontWeight.w800),
-      headlineMedium: tight(text.headlineMedium, 30, FontWeight.w800),
-      titleLarge: tight(text.titleLarge, 21, FontWeight.w800),
-      titleMedium: tight(text.titleMedium, 16, FontWeight.w700),
-      titleSmall: tight(text.titleSmall, 14, FontWeight.w700),
+      displaySmall: tight(text.displaySmall, 32, FontWeight.w700),
+      headlineMedium: tight(text.headlineMedium, 26, FontWeight.w700),
+      titleLarge: tight(text.titleLarge, 20, FontWeight.w700),
+      titleMedium: tight(text.titleMedium, 16, FontWeight.w600),
+      titleSmall: tight(text.titleSmall, 14, FontWeight.w600),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent, // 화면마다 다른 종이 색이 비친다
@@ -103,18 +101,18 @@ ThemeData buildAppTheme() {
     ),
     drawerTheme: const DrawerThemeData(backgroundColor: bg),
     dividerTheme: DividerThemeData(color: muted),
-    // 아래 탭: 지금 화면만 먹색 동그라미
+    // 아래 탭: 지금 화면만 채운 그림과 진한 글자
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      height: 64,
-      indicatorColor: inkColor,
+      height: 58,
+      indicatorColor: Colors.transparent,
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
-          size: 22,
+          size: 24,
           color: s.contains(WidgetState.selected)
-              ? Colors.white
-              : scheme.onSurfaceVariant,
+              ? inkColor
+              : const Color(0xFF8A8F99),
         ),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(

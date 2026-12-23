@@ -12,8 +12,8 @@ import 'package:http/http.dart' as http;
 const _timeout = Duration(seconds: 8);
 const _maxBytes = 12 * 1024 * 1024;
 const _workSide = 600; // 계산할 때 사진의 긴 변
-const _stickerSide = 420; // 결과의 긴 변
-const _outline = 0.03; // 흰 테두리 두께 (옷의 긴 변 대비)
+const _stickerSide = 600; // 결과의 긴 변
+const _margin = 0.03; // 옅은 그림자가 번질 여백 (옷의 긴 변 대비)
 
 /// 스티커 표시는 mime 뒤에 붙인다. 'data:image/' 시작과 ',' 뒤 base64는 그대로라 다른 코드가 몰라도 된다.
 const _mark = 'data:image/png;sticker=1;base64,';
@@ -21,8 +21,8 @@ const _mark = 'data:image/png;sticker=1;base64,';
 /// 우리가 오린 스티커인가 (올린 PNG는 이 표시가 없다)
 bool isSticker(String image) => image.startsWith(_mark);
 
-/// 옷 사진의 바탕을 지워 흰 테두리 스티커로 만든다. 자신이 없으면 null (원본을 그대로 쓴다)
-/// [side]는 결과의 긴 변, [outline]은 흰 테두리 두께(긴 변 대비).
+/// 옷 사진의 바탕을 지워 옷만 남긴다. 자신이 없으면 null (원본을 그대로 쓴다)
+/// [side]는 결과의 긴 변, [outline]을 주면 그 두께(긴 변 대비)의 흰 테두리를, 없으면 옅은 그림자를 두른다.
 /// 쪽을 가득 채우는 전신 사진(일기)은 크고 얇게 오린다
 Future<String?> stickerOf(String image, {int? side, double? outline}) async {
   if (isSticker(image)) return image;
@@ -32,13 +32,7 @@ Future<String?> stickerOf(String image, {int? side, double? outline}) async {
     final cut = _Cut(photo);
     if (!await cut.run()) return null;
     await _rest();
-    return await _bake(
-      photo,
-      cut,
-      image,
-      side ?? _stickerSide,
-      outline ?? _outline,
-    );
+    return await _bake(photo, cut, image, side ?? _stickerSide, outline);
   } catch (_) {
     return null; // 깨진 사진 · 막힌 주소 · 시간 초과
   }
@@ -1111,19 +1105,19 @@ Uint16List _boxSum(Uint8List from, int w, int h, int r) {
 
 // ── 스티커 굽기 ──
 
-/// 옷 둘레에 흰 테두리를 두르고 딱 맞게 잘라 PNG로 만든다
+/// 옷 둘레에 흰 테두리나 옅은 그림자를 두르고 딱 맞게 잘라 PNG로 만든다
 Future<String?> _bake(
   _Photo photo,
   _Cut cut,
   String image,
   int side,
-  double outline,
+  double? outline,
 ) async {
   final (w, mask) = (cut.w, cut.mask);
   final left = cut.box.left.toInt(), top = cut.box.top.toInt();
   final cw = cut.box.width.toInt(), ch = cut.box.height.toInt();
   final long = math.max(cw, ch);
-  final line = math.max(3.0, long * outline);
+  final line = math.max(3.0, long * (outline ?? _margin));
   final pad = (line * 2).ceil() + 3; // 테두리를 넉넉히 넓혔다 줄일 자리
   final (bw, bh) = (cw + pad * 2, ch + pad * 2);
 
@@ -1132,6 +1126,11 @@ Future<String?> _bake(
     final to = (r + pad) * bw + pad;
     shape.setRange(to, to + cw, mask, (r + top) * w + left);
   }
+  // 그림자: 옷 모양을 흐리게 번지게 해 조금 아래에 깐다
+  final spread = math.max(2, (line * 0.45).round());
+  final drop = (line * 0.3).round() * bw;
+  final haze = outline == null ? _boxSum(shape, bw, bh, spread) : null;
+  final whole = (spread * 2 + 1) * (spread * 2 + 1);
   // 두 배로 넓혔다가 도로 줄인다 → 좁은 틈이 메워지고 모서리가 둥글어진다
   final wide = _distance(shape, bw, bh);
   final outside = Uint8List(bw * bh);
@@ -1144,10 +1143,15 @@ Future<String?> _bake(
   final out = Uint8List(bw * bh * 4);
   final inside = Uint8List(bw * bh * 4); // 가장자리를 뺀 옷 — 큰 사진을 덧그릴 곳
   for (var i = 0; i < shape.length; i++) {
-    final alpha = (rim[i] - line + 0.5).clamp(0.0, 1.0);
-    if (alpha == 0) continue;
-    // 옷은 반 픽셀쯤 안쪽까지만, 가장자리는 흰 테두리로 부드럽게 넘어간다
+    // 옷은 반 픽셀쯤 안쪽까지만, 가장자리는 테두리나 그림자로 부드럽게 넘어간다
     final cloth = shape[i] == 0 ? 0.0 : ((soft[i] - 11) / 8).clamp(0.0, 1.0);
+    final under = haze == null
+        ? (rim[i] - line + 0.5).clamp(0.0, 1.0)
+        : i < drop
+        ? 0.0
+        : 0.26 * haze[i - drop] / whole;
+    final alpha = cloth + under * (1 - cloth);
+    if (alpha == 0) continue;
     final p = i * 4;
     var from = 0, inner = 0;
     if (cloth > 0) {
@@ -1155,8 +1159,9 @@ Future<String?> _bake(
       inner = cut.core[from] < 0 ? from : cut.core[from];
     }
     for (var c = 0; c < 3; c++) {
-      final color = cloth == 0 ? 255 : photo.rgba[inner * 4 + c];
-      out[p + c] = ((255 + (color - 255) * cloth) * alpha).round();
+      final color = cloth == 0 ? 0 : photo.rgba[inner * 4 + c];
+      final edge = haze == null ? 255 * under * (1 - cloth) : 0;
+      out[p + c] = (color * cloth + edge).round();
     }
     out[p + 3] = (alpha * 255).round();
     if (cloth == 1 && cut.core[from] == from) inside.fillRange(p, p + 4, 255);

@@ -329,7 +329,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
         ignoring: _saving,
         child: Scaffold(
           // 고른 옷 색으로 색지도 물든다
-          backgroundColor: hasColor ? tintPaper(draft.swatch) : Paper.lilac,
+          backgroundColor: hasColor ? tintPaper(draft.swatch) : Paper.plain,
           appBar: AppBar(title: Text(_title)),
           bottomNavigationBar: _saveBar(context, ready: ready),
           body: Form(
@@ -642,7 +642,7 @@ class _Examples extends StatelessWidget {
   }
 }
 
-/// 저장될 모습 그대로 크게 — 사진은 흰 테두리 사진으로, 오리면 스티커로, 사진이 없으면 도안으로
+/// 저장될 모습 그대로 크게 — 사진은 모서리만 둥글게, 오리면 옷만, 사진이 없으면 도안으로
 class _Preview extends StatelessWidget {
   const _Preview(this.draft, {required this.dim, required this.hasColor});
 

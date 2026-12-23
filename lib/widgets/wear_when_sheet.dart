@@ -96,7 +96,7 @@ Future<void> showWearWhen(BuildContext context, Item item) =>
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      backgroundColor: Paper.mist, // 흰 칸이 보이도록 색지 위에 둔다
+      backgroundColor: Paper.mist, // 흰 칸이 보이도록 바탕 위에 둔다
       // 왜 움직이나: 보던 옷 위에 잠깐 얹힌 창이라, 내리면 닫힌다는 것을 알려 준다.
       sheetAnimationStyle: reduceMotion(context)
           ? AnimationStyle.noAnimation

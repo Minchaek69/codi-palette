@@ -151,7 +151,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         final back = grid && !waiting && !failed
             ? const Color(0xFFECEBE7)
             : paper.color;
-        // 일정 탭 안에서는 떠 있는 탭의 뒷면도 이 쪽의 색이 된다
+        // 일정 탭 안에서는 아래 탭의 뒷면도 이 쪽의 색이 된다
         if (widget.title != null) {
           final home = context.read<HomeTab>();
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -389,7 +389,7 @@ class _BookPage extends StatelessWidget {
               ),
             ),
           ),
-          // 작은 폰에서도 떠 있는 탭 바로 위에 늘 보인다
+          // 작은 폰에서도 아래 탭 바로 위에 늘 보인다
           if (blank)
             Positioned(
               left: 20,

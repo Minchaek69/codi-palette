@@ -36,7 +36,7 @@ class _MatchScreenState extends State<MatchScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Paper.lilac,
+    backgroundColor: Paper.plain,
     appBar: AppBar(title: const Text('색 매칭 · 코디')),
     body: ItemsLoader(builder: (items) => _body(context, items)),
   );

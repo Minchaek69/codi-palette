@@ -23,4 +23,4 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/closet/ # 실제 옷 사진 스티커 (CC0, 출처는 README)
+    - assets/closet/ # 실제 옷 사진 (출처는 README)

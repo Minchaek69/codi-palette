@@ -171,7 +171,7 @@ class _WishAddScreenState extends State<WishAddScreen> {
         canPop: step == WishStep.start && _vm.saved.isEmpty,
         onPopInvokedWithResult: (didPop, _) => _back(didPop),
         child: Scaffold(
-          backgroundColor: Paper.butter,
+          backgroundColor: Paper.plain,
           appBar: AppBar(),
           bottomNavigationBar: switch (step) {
             WishStep.start => null,
@@ -246,7 +246,7 @@ class _BottomButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WishBar(
-    paper: Paper.butter,
+    paper: Paper.plain,
     child: Semantics(
       liveRegion: busy != null,
       child: FilledButton.icon(
@@ -1287,7 +1287,7 @@ class _DraftCardState extends State<_DraftCard> {
   }
 
   // ── 조각 ──
-  static const _cannotCut = '이 사진은 옷만 오리기 어려워요. 테두리를 둘러 넣을게요.';
+  static const _cannotCut = '이 사진은 옷만 오리기 어려워요. 사진 그대로 넣을게요.';
 
   static String _traits(WishDraft d) => [
     d.hex.isEmpty ? '색을 골라 주세요' : colorNameOf(d.hex),

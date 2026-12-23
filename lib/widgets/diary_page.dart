@@ -40,11 +40,11 @@ class DiaryPaper {
 /// diaryPaperNames와 같은 순서. 일기만의 색이다 — 앱의 색지(Paper)를 바꿔도 지난 일기는 그대로 있게.
 /// 색종이는 바탕과 같은 색상에서 7%쯤 어둡다
 const diaryPapers = {
-  'mist': DiaryPaper('안개', Color(0xFFDFE3EA), Color(0xFFCBD3E0)),
-  'lilac': DiaryPaper('라일락', Color(0xFFE4DFE9), Color(0xFFD2C9DC)),
-  'sage': DiaryPaper('세이지', Color(0xFFDDE4DB), Color(0xFFC6D2C3)),
-  'butter': DiaryPaper('버터', Color(0xFFF0EAD2), Color(0xFFE3D9B5)),
-  'warm': DiaryPaper('살구', Color(0xFFF5E3D2), Color(0xFFEBD0B8)),
+  'mist': DiaryPaper('안개', Color(0xFFEEF0F4), Color(0xFFDCE0E7)),
+  'lilac': DiaryPaper('라일락', Color(0xFFF1EEF4), Color(0xFFE1DBE7)),
+  'sage': DiaryPaper('세이지', Color(0xFFF0F4EF), Color(0xFFDFE7DD)),
+  'butter': DiaryPaper('버터', Color(0xFFF4F0E7), Color(0xFFE7E0CD)),
+  'warm': DiaryPaper('살구', Color(0xFFF4EEE9), Color(0xFFE7DBD0)),
   'night': DiaryPaper(
     '밤',
     Color(0xFF17181B),
@@ -106,8 +106,11 @@ class DiaryPage extends StatelessWidget {
   static const _bodySizes = [16.0, 15.0, 14.0]; // 길어지면 조금 작게, 더 길면 아래로
 
   @override
-  Widget build(BuildContext context) =>
-      LayoutBuilder(builder: (context, box) => _page(context, box.maxWidth));
+  Widget build(BuildContext context) => Scrapbook(
+    child: LayoutBuilder(
+      builder: (context, box) => _page(context, box.maxWidth),
+    ),
+  );
 
   Widget _page(BuildContext context, double w) {
     final h = w * diaryRatio;
@@ -174,15 +177,11 @@ class DiaryPage extends StatelessWidget {
         StickerTag(
           '${weather.label} ${tempRange(weather)}',
           icon: weather.icon,
-          tilt: -3,
+          tilt: 0,
           light: !layout.inkTags,
         ),
       if (entry.plan.isNotEmpty)
-        StickerTag(
-          entry.plan,
-          tilt: 2.5,
-          light: paper.isDark && !layout.inkTags,
-        ),
+        StickerTag(entry.plan, tilt: 0, light: paper.isDark && !layout.inkTags),
     ];
     final tagH = math.max(15.0, snug.scale(12) * 1.34) + 12;
     final lift = bigSize * 0.09; // 숫자 아래의 빈 곳만큼 요일을 끌어올린다
@@ -643,7 +642,7 @@ class _PaperPainter extends CustomPainter {
 
 const photoSlotLabel = '여기에 오늘의 나';
 
-/// 아직 사진이 없는 자리 — 오려 붙일 사람의 점선
+/// 아직 사진이 없는 자리 — 오려 붙일 사람의 흰 모양
 class PhotoSlot extends StatelessWidget {
   const PhotoSlot(this.paper, {super.key});
 
@@ -657,7 +656,7 @@ class PhotoSlot extends StatelessWidget {
       child: MediaQuery.withNoTextScaling(
         child: const FittedBox(
           fit: BoxFit.scaleDown,
-          child: StickerTag(photoSlotLabel, tilt: -3),
+          child: StickerTag(photoSlotLabel),
         ),
       ),
     ),
@@ -745,30 +744,17 @@ class _SlotPainter extends CustomPainter {
       ..drawPath(
         _shape,
         Paint()
-          ..color = paper.pale.withValues(alpha: paper.isDark ? 0.9 : 0.72),
+          ..color = paper.pale.withValues(alpha: paper.isDark ? 0.9 : 0.86),
       );
-    final line = Paint()
-      ..color = paper.ink
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.7 / s;
     canvas.drawPath(
       _folds,
       Paint()
-        ..color = paper.ink.withValues(alpha: 0.26)
+        ..color = paper.ink.withValues(alpha: 0.13)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..strokeWidth = 1.3 / s,
     );
-    for (final m in _shape.computeMetrics()) {
-      // 이음매가 어긋나지 않게 둘레를 딱 나누어 떨어지는 점선으로
-      final count = (m.length * s / 11).round();
-      final step = m.length / count;
-      for (var i = 0; i < count; i++) {
-        canvas.drawPath(m.extractPath(i * step, (i + 0.55) * step), line);
-      }
-    }
   }
 
   @override

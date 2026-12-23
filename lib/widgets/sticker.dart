@@ -1,4 +1,4 @@
-// 옷 스티커 — 흰 테두리로 오려 낸 옷. 도안(sticker_shapes.dart)을 그 옷의 색으로 칠한다.
+// 옷 그림 — 사진이 없는 옷의 도안(sticker_shapes.dart)을 그 옷의 색으로 칠한다.
 // 이름에 '코트' '카고' '비니' 같은 말이 있으면 그 모양으로, 없으면 종류의 기본 모양으로 그린다.
 import 'package:flutter/material.dart';
 
@@ -102,7 +102,7 @@ String stickerOfItem(Item i) {
   return _byCategory[i.category] ?? '가방';
 }
 
-/// 도안을 [color]로 칠한 그림. [cut]이면 흰 테두리와 옅은 그림자를 두른다.
+/// 도안을 [color]로 칠한 그림. [cut]이면 옅은 그림자를 깐다.
 class Sticker extends StatelessWidget {
   const Sticker({
     super.key,
@@ -130,7 +130,7 @@ class _StickerPainter extends CustomPainter {
   final Color color;
   final bool cut;
 
-  static const _edge = 6.5; // 흰 테두리 굵기 (도안 좌표)
+  static const _edge = 6.5; // 그림자가 번질 여백 (도안 좌표)
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -138,7 +138,7 @@ class _StickerPainter extends CustomPainter {
     final layers = _parsed[shape] ??= [
       for (final (d, tone) in stickerShapes[shape]!.$3) (_path(d), tone),
     ];
-    // 테두리까지 상자 안에 들어오게 맞춘다
+    // 그림자까지 상자 안에 들어오게 맞춘다
     final fit = applyBoxFit(
       BoxFit.contain,
       Size(w + _edge * 2, h + _edge * 2),
@@ -151,22 +151,11 @@ class _StickerPainter extends CustomPainter {
       ..scale(scale)
       ..translate(_edge, _edge);
     if (cut) {
-      final edge = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = _edge
-        ..strokeJoin = StrokeJoin.round;
       final shadow = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = _edge
-        ..color = const Color(0x2622252C)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4);
+        ..color = const Color(0x3322252C)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
       for (final (path, _) in layers) {
-        canvas.drawPath(path.shift(const Offset(0, 2)), shadow);
-      }
-      for (final (path, _) in layers) {
-        canvas
-          ..drawPath(path, edge..color = Colors.white)
-          ..drawPath(path, Paint()..color = Colors.white);
+        canvas.drawPath(path.shift(const Offset(0, 1.5)), shadow);
       }
     }
     for (final (path, tone) in layers) {

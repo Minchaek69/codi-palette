@@ -1,4 +1,4 @@
-// 코디 콜라주 — 오린 옷 스티커를 살짝 기울여 겹쳐 붙인 한 벌. 누르면 그 옷의 상세가 열린다.
+// 코디 콜라주 — 오린 옷을 조금씩 겹쳐 놓은 한 벌. 누르면 그 옷의 상세가 열린다.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -94,7 +94,18 @@ class OutfitCollage extends StatelessWidget {
   }
 }
 
-/// 손으로 붙인 듯 [degrees]만큼 기울인다
+/// 이 안에서만 [Tilted]가 기운다. 옷을 고르는 화면은 반듯하게, 일기장은 손으로 붙인 듯하게 보인다
+class Scrapbook extends InheritedWidget {
+  const Scrapbook({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Scrapbook>() != null;
+
+  @override
+  bool updateShouldNotify(Scrapbook old) => false;
+}
+
+/// 일기장([Scrapbook])에서는 손으로 붙인 듯 [degrees]만큼 기울이고, 그 밖에서는 반듯하게 둔다
 class Tilted extends StatelessWidget {
   const Tilted(this.degrees, {super.key, required this.child});
 
@@ -102,8 +113,10 @@ class Tilted extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      Transform.rotate(angle: degrees * math.pi / 180, child: child);
+  Widget build(BuildContext context) => Transform.rotate(
+    angle: Scrapbook.of(context) ? degrees * math.pi / 180 : 0,
+    child: child,
+  );
 }
 
 /// 스티커 옆에 붙이는 작은 이름표 (예: 14:00 기말 발표 · 아직 없어요)
