@@ -1,11 +1,17 @@
-// 화면 — 쇼핑: 사기 전에 내 옷장과 맞춰 본다.
-//   ① 필요한 옷 : 앞으로 2주의 일정 · 날씨에 모자란 옷 (findGaps)
-//   ② 고민 중   : 후보마다 비슷한 옷 · 만들 수 있는 코디 · 입을 날을 보고 의견을 준다 (adviseAll)
+// 화면 — 쇼핑: 갖고 싶은 옷을 항아리에 모으고, 사기 전에 내 옷장과 맞춰 본다.
+//   ① 위시 항아리 : 갖고 싶은 옷 스티커. 누르면 내 옷과 맞춰 본 의견까지 열린다 (WishDetailScreen)
+//   ② 필요한 옷   : 앞으로 2주의 일정 · 날씨에 모자란 옷. 색은 내 옷에, 그림은 색에 맞춘다 (findGaps)
+//   ③ 하나만 더   : 모자란 옷이 없을 때, 도감에서 가진 옷과 코디가 많이 나오는 옷 (suggestFromCatalog)
+// 넣어 둔 옷이 하나도 없으면 무엇이 모자란지 알 수 없다 → ② ③ 대신 가진 옷부터 넣게 한다.
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../data/catalog_items.dart';
 import '../logic/shopping.dart';
 import '../models/item.dart';
 import '../models/plan.dart';
@@ -15,13 +21,19 @@ import '../viewmodels/settings_view_model.dart';
 import '../viewmodels/weather_view_model.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/app_style.dart';
+import '../widgets/collage.dart';
 import '../widgets/garment.dart';
 import '../widgets/motion.dart';
+import '../widgets/paper_bits.dart' show BigTitle, RoundButton, StickerPile;
 import '../widgets/state_views.dart';
+import '../widgets/wish_jar.dart';
 import 'home_shell.dart';
 import 'item_form_screen.dart';
+import 'wish_add_screen.dart';
+import 'wish_detail_screen.dart';
 
-/// StatefulWidget: 계산한 의견을 들고 있다가, 옷장 · 일정 · 날씨가 바뀔 때만 다시 계산한다.
+/// StatefulWidget: 계산한 추천을 들고 있다가 옷장 · 일정 · 날씨가 바뀔 때만 다시 계산하고,
+/// 방금 담은 옷이 항아리에 떨어질 때를 맞춘다.
 class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key});
 
@@ -30,39 +42,154 @@ class ShopScreen extends StatefulWidget {
 }
 
 class _ShopScreenState extends State<ShopScreen> {
-  List<Object> _inputs = const [];
+  final _scroll = ScrollController();
+  List<Object> _inputs = const [], _mine = const []; // 앞은 위시까지, 뒤는 옷장 · 날만
+  Map<String, ShoppingAdvice> _known = {}; // 도감 옷마다의 의견 — 위시만 바뀌면 다시 쓴다
+  List<UpcomingDay> _days = const [];
   List<ClosetGap> _gaps = const [];
-  List<ShoppingAdvice> _advice = const [];
+  List<Suggestion> _ideas = const [];
+  bool _ideasDue = false; // 도감을 다시 견줘 봐야 하는지
+  bool _busy = false; // 담는 중 — 두 번 눌러 두 벌이 되지 않게
+  Set<String>? _held; // 담는 동안 항아리에 보일 옷 — 새 옷은 항아리가 보일 때 떨어뜨린다
+  String? _newId; // 방금 담은 옷
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   void _recompute(
     List<Item> closet,
     List<Item> wishes,
     List<UpcomingDay> days,
   ) {
-    final inputs = <Object>[
-      ...closet,
-      '후보', // 옷장과 후보의 경계
-      ...wishes,
+    // 다시 읽어 온 옷은 내용이 같아도 새 객체라, 판단에 쓰는 값으로 견준다
+    Object valueOf(Item i) => (
+      (i.id, i.name, i.category, i.hex, i.warmth, i.look),
+      (i.image, i.owned),
+    );
+    final mine = <Object>[
+      ...closet.map(valueOf),
       for (final (:title, :look, weather: w) in days)
-        (title, look, w.date, w.high, w.low, w.wind, w.isWet, w.isForecast),
+        (
+          (title, look, w.date, w.high, w.low, w.feels),
+          (w.isWet, w.isSnow, w.isWindy, w.isForecast),
+        ),
     ];
+    final inputs = [...mine, ...wishes.map(valueOf)];
     if (listEquals(inputs, _inputs)) return;
+    if (!listEquals(mine, _mine)) _known = {};
+    _mine = mine;
     _inputs = inputs;
-    _gaps = findGaps(closet, days);
-    _advice = adviseAll(wishes, closet, days);
+    _days = days;
+    _gaps = closet.isEmpty ? const [] : findGaps(closet, days);
+    _ideasDue = closet.isNotEmpty && _gaps.isEmpty;
+    if (!_ideasDue) _ideas = const [];
   }
 
-  void _add([Item? prefill]) => Navigator.of(
+  /// 도감 전체와 견주는 계산은 오래 걸린다 → 항아리를 먼저 그린 뒤에, 이 탭을 볼 때만 한다
+  void _findIdeasLater(List<Item> closet, List<Item> wishes) {
+    if (!_ideasDue) return;
+    final inputs = _inputs;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_ideasDue || inputs != _inputs) return;
+      _ideasDue = false;
+      final found = suggestFromCatalog(
+        catalogItems,
+        closet,
+        _days,
+        wishes: wishes,
+        known: _known,
+      );
+      setState(() => _ideas = found);
+    });
+  }
+
+  void _addMine() => Navigator.of(
     context,
-  ).push(motionRoute(context, ItemFormScreen(owned: false, prefill: prefill)));
+  ).push(motionRoute(context, const ItemFormScreen(owned: true)));
+
+  void _addWish() => _drop(
+    () => Navigator.of(
+      context,
+    ).push<Item>(motionRoute(context, const WishAddScreen())),
+  );
+
+  /// 의견은 그 옷을 열 때 계산한다
+  void _open(Item wish) {
+    final closet = context.read<ItemViewModel>().lastLoaded;
+    Navigator.of(context).push(
+      motionRoute(
+        context,
+        WishDetailScreen(wish, adviseOn(wish, closet, _days), _days),
+      ),
+    );
+  }
+
+  void _openIdea(Suggestion s) => _drop(
+    () => Navigator.of(
+      context,
+    ).push(motionRoute(context, WishDetailScreen(s.item, s.advice, _days))),
+  );
+
+  /// 모자란 옷을 그림 · 이름 · 색 그대로 항아리에 담는다
+  Future<void> _keep(Item draft) async {
+    setState(() => _busy = true);
+    final vm = context.read<ItemViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    await _drop(() async {
+      var said = '항아리에 담았어요.';
+      try {
+        await vm.save(draft, isNew: true);
+      } catch (_) {
+        said = '담지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
+      }
+      messenger.showSnackBar(SnackBar(content: Text(said)));
+    });
+    if (mounted) setState(() => _busy = false);
+  }
+
+  /// [act]에서 새 위시가 생기면, 항아리가 보이게 올라간 다음 그 옷을 떨어뜨린다
+  Future<void> _drop(Future<void> Function() act) async {
+    final vm = context.read<ItemViewModel>();
+    final before = {for (final w in vm.wishes) w.id};
+    setState(() => _held = before);
+    await act();
+    try {
+      await vm.itemsFuture;
+    } catch (_) {
+      // 다시 읽지 못한 것은 화면(ErrorView)이 알린다
+    }
+    if (!mounted) return;
+    final fresh = vm.wishes.where((w) => !before.contains(w.id)).lastOrNull;
+    if (fresh != null && _scroll.hasClients && _scroll.offset > 0) {
+      if (reduceMotion(context)) {
+        _scroll.jumpTo(0);
+      } else {
+        // 왜 움직이나: 담은 옷이 맨 위 항아리로 들어간다는 것을 따라가며 보여 준다
+        await _scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOutCubic,
+        );
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _held = null;
+      _newId = fresh?.id ?? _newId;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<ItemViewModel>();
     final plans = context.watch<PlanViewModel>();
+    final seen = context.select<HomeTab, bool>((t) => t.index == HomeTab.shop);
     return Scaffold(
+      backgroundColor: Paper.butter,
       appBar: AppBar(
-        title: const Text('쇼핑'),
         actions: [
           IconButton(
             tooltip: '새로고침',
@@ -78,25 +205,33 @@ class _ShopScreenState extends State<ShopScreen> {
         builder: (context, items) => FutureBuilder<List<Plan>>(
           future: plans.plansFuture,
           builder: (context, planned) {
-            if (items.connectionState != ConnectionState.done ||
-                planned.connectionState != ConnectionState.done) {
-              return const LoadingView();
-            }
+            final loading =
+                items.connectionState != ConnectionState.done ||
+                planned.connectionState != ConnectionState.done;
+            // 담거나 지운 뒤 다시 읽는 동안에는 보던 자리를 지키고, 위에 가는 띠만 보인다
+            final keep =
+                items.hasData &&
+                (planned.hasData || planned.hasError) &&
+                vm.demoState == DemoState.normal;
+            if (loading && !keep) return const LoadingView();
             if (items.hasError) {
               return ErrorView(
                 message: '${items.error}',
                 onRetry: () => reloadAll(context),
               );
             }
-            return _content(vm, plans, planFailed: planned.hasError);
+            return Stack(
+              children: [
+                _content(vm, plans, planFailed: planned.hasError, seen: seen),
+                if (loading)
+                  const LinearProgressIndicator(
+                    minHeight: 2,
+                    semanticsLabel: '다시 읽는 중',
+                  ),
+              ],
+            );
           },
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'shop-add',
-        onPressed: _add,
-        icon: const Icon(Icons.add),
-        label: const Text('후보 추가'),
       ),
     );
   }
@@ -105,6 +240,7 @@ class _ShopScreenState extends State<ShopScreen> {
     ItemViewModel vm,
     PlanViewModel plans, {
     required bool planFailed,
+    required bool seen, // 지금 보는 탭인지
   }) {
     final weather = context.watch<WeatherViewModel>();
     final settings = context.watch<SettingsViewModel>();
@@ -136,6 +272,7 @@ class _ShopScreenState extends State<ShopScreen> {
     ];
     final closet = vm.lastLoaded, wishes = vm.wishes;
     _recompute(closet, wishes, days);
+    if (seen) _findIdeasLater(closet, wishes);
 
     final failed = cities
         .where((c) => weather.statusOf(c) == WeatherStatus.error)
@@ -145,45 +282,81 @@ class _ShopScreenState extends State<ShopScreen> {
     );
 
     final side = sideOf(context);
+    // 보이는 줄만 그리도록 한 덩어리로 묶지 않고 줄마다 여백을 준다
+    Widget line(Widget child) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: Align(alignment: Alignment.centerLeft, child: child),
+    );
+    // 일정이 없거나 읽지 못했으면 오늘만 본 것이다
+    final span = soon.isEmpty ? '오늘' : '2주 동안';
     return ListView(
-      padding: EdgeInsets.fromLTRB(side, 4, side, 96),
+      controller: _scroll,
+      padding: EdgeInsets.only(bottom: bottomOf(context)),
       children: [
-        Text('사기 전에 내 옷장과 맞춰 봐요', style: text.titleLarge),
-        const SizedBox(height: 4),
-        Text(
-          '옷 ${closet.length}개와 앞으로 2주의 일정 · 기온을 같이 봐요.',
-          style: text.bodyMedium,
-        ),
-        if (planFailed)
-          _Notice(
-            '일정을 불러오지 못해 오늘 날씨만 봤어요.',
-            onAction: () => reloadAll(context),
+        ...[
+          _JarTitle(empty: wishes.isEmpty, onAdd: _addWish),
+          const SizedBox(height: 4),
+          WishJar(
+            items: [
+              for (final w in wishes)
+                if (_held?.contains(w.id) ?? true) w,
+            ],
+            newId: _newId,
+            onTap: _open,
+            onAdd: _addWish,
           ),
-        if (failed.isNotEmpty)
-          _Notice(
-            '예보를 불러오지 못한 곳은 서울 평년 기온으로 봤어요: '
-            '${failed.map((c) => c.name).join(', ')}',
-            onAction: () => failed.forEach(weather.refresh),
-          )
-        else if (loading)
-          const _Notice('예보를 확인하는 중이에요. 우선 서울 평년 기온으로 볼게요.'),
-        const _SectionTitle('앞으로 2주, 필요한 옷'),
-        if (closet.isEmpty)
-          _Notice(
-            '옷장이 비어 있어요. 가진 옷부터 넣으면 더 정확해져요.',
-            action: '옷장으로',
-            onAction: () => context.read<HomeTab>().go(HomeTab.closet),
+          if (closet.isEmpty)
+            _FirstClothes(onAdd: _addMine)
+          else ...[
+            const _Heading('필요한 옷'),
+            Text(
+              _gaps.isEmpty
+                  ? '$span 입을 옷은 충분해요.'
+                  : '$span 입을 옷 중에 ${_gaps.length}가지가 비어요.',
+              style: text.bodyLarge,
+            ),
+            if (planFailed)
+              _Notice(
+                '일정을 불러오지 못해 오늘 날씨만 봤어요.',
+                onAction: () => reloadAll(context),
+              ),
+            if (failed.isNotEmpty)
+              _Notice(
+                '예보를 불러오지 못한 곳은 서울 평년 기온으로 봤어요: '
+                '${failed.map((c) => c.name).join(', ')}',
+                onAction: () => failed.forEach(weather.refresh),
+              )
+            else if (loading)
+              const _Notice('예보를 확인하는 중이에요. 우선 서울 평년 기온으로 볼게요.'),
+            if (_gaps.isNotEmpty) const SizedBox(height: 16),
+            for (final (n, g) in _gaps.indexed)
+              _GapSticker(
+                g,
+                flip: n.isOdd,
+                wish: _wishFor(g, wishes),
+                onKeep: _busy ? null : _keep,
+              ),
+          ],
+        ].map(line),
+        if (_ideas.isNotEmpty) ...[
+          line(const _Heading('하나만 더한다면')),
+          line(
+            Text(
+              '가진 옷과 코디가 많이 나와요.\n사진은 예시일 뿐, 파는 상품이 아니에요.',
+              style: text.bodyMedium,
+            ),
           ),
-        if (_gaps.isEmpty)
-          const _Notice('다가오는 날에 입을 옷이 모두 있어요. 더 사지 않아도 괜찮아요.'),
-        for (final g in _gaps) _GapCard(g, onAdd: () => _add(g.draft)),
-        _SectionTitle('살까 고민 중 ${wishes.isEmpty ? '' : wishes.length}'),
-        if (wishes.isEmpty)
-          const _Notice('아직 후보가 없어요. 사고 싶은 옷을 넣으면 가진 옷과 비교해 드려요.'),
-        for (final (i, w) in wishes.indexed) _WishCard(w, _advice[i], days),
-        if (days.any((d) => d.weather.isForecast))
+          const SizedBox(height: 8),
+          _Strip(
+            children: [
+              for (final (n, s) in _ideas.indexed)
+                _Idea(s, n, onTap: () => _openIdea(s)),
+            ],
+          ),
+        ],
+        if (closet.isNotEmpty && days.any((d) => d.weather.isForecast))
           Padding(
-            padding: const EdgeInsets.only(top: 16),
+            padding: EdgeInsets.fromLTRB(side, 24, side, 0),
             child: Text('날씨: Open-Meteo.com', style: text.bodySmall),
           ),
       ],
@@ -191,406 +364,334 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title);
+/// 제목 + 항아리에 넣는 단추. 빈 항아리에는 안에 큰 버튼이 있어 하나만 둔다
+class _JarTitle extends StatelessWidget {
+  const _JarTitle({required this.empty, required this.onAdd});
+
+  final bool empty;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: BigTitle(empty ? '소원 하나\n빌어 볼까요?' : '요즘,\n갖고 싶은 옷')),
+      if (!empty) ...[
+        const SizedBox(width: 12),
+        IconButton.filled(
+          tooltip: '소원 넣기',
+          onPressed: onAdd,
+          icon: const Icon(Icons.add, size: 28),
+          style: IconButton.styleFrom(fixedSize: const Size.square(56)),
+        ),
+      ],
+    ],
+  );
+}
+
+/// 아직 넣은 옷이 없을 때 — 무엇이 모자란지 짐작하지 않고, 가진 옷부터 넣게 한다
+class _FirstClothes extends StatelessWidget {
+  const _FirstClothes({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const _Heading('가진 옷도 넣어 볼까요?'),
+      Text(
+        '몇 벌만 있어도 무엇이 비는지 봐 드려요.',
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+      const SizedBox(height: 16),
+      _PaperButton('옷 추가', icon: Icons.add, onPressed: onAdd),
+      const SizedBox(height: 16),
+      // 꾸미는 그림이라 누를 수도, 읽어 주지도 않는다
+      ExcludeSemantics(
+        child: IgnorePointer(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: StickerPile(_samples),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  /// 종류마다 도감의 첫 사진
+  static final _samples = [
+    for (final c in const ['상의', '아우터', '하의', '신발', '원피스', '포인트'])
+      ...catalogItems.where((i) => i.category == c).take(1),
+  ];
+}
+
+/// 이 빈자리를 메우는 옷이 이미 항아리에 있으면 그 옷
+Item? _wishFor(ClosetGap gap, List<Item> wishes) =>
+    wishes.where((w) => fillsGap(w, gap)).firstOrNull;
+
+Future<void> _copy(BuildContext context, String words) async {
+  final messenger = ScaffoldMessenger.of(context);
+  var said = '검색어를 복사했어요: $words';
+  try {
+    await Clipboard.setData(ClipboardData(text: words));
+  } catch (_) {
+    said = '복사하지 못했어요. 검색어: $words';
+  }
+  messenger.showSnackBar(SnackBar(content: Text(said)));
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.title);
 
   final String title;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 28, bottom: 8),
-    child: Text(title.trim(), style: Theme.of(context).textTheme.titleMedium),
-  );
-}
-
-/// 쇼핑 화면의 둥근 카드
-class _Panel extends StatelessWidget {
-  const _Panel({required this.child, this.onTap});
-
-  final Widget child;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.symmetric(vertical: 6),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(padding: const EdgeInsets.all(18), child: child),
+    padding: const EdgeInsets.only(top: 36, bottom: 4),
+    child: Semantics(
+      header: true,
+      child: Text(title.trim(), style: Theme.of(context).textTheme.titleLarge),
     ),
   );
 }
 
-/// 안내 한 줄 + (있으면) 다음 행동
+/// 안내 한 줄 + (할 수 있으면) 다시 시도. 놓치면 안 되는 말이라 여기만 흰 바탕을 깐다
 class _Notice extends StatelessWidget {
-  const _Notice(this.message, {this.action = '다시 시도', this.onAction});
+  const _Notice(this.message, {this.onAction});
 
   final String message;
-  final String action;
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 6),
-    child: _Panel(
-      child: Row(
-        children: [
-          Expanded(child: Text(message)),
-          if (onAction != null)
-            TextButton(onPressed: onAction, child: Text(action)),
-        ],
-      ),
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 14),
+    padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+    constraints: const BoxConstraints(minHeight: 52),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Row(
+      children: [
+        Expanded(child: Text(message)),
+        if (onAction != null)
+          TextButton(onPressed: onAction, child: const Text('다시 시도')),
+      ],
     ),
   );
 }
 
-/// 모자란 옷 하나 — 어울리는 색으로 그린 옷 + 이유 + 다음 행동
-class _GapCard extends StatelessWidget {
-  const _GapCard(this.gap, {required this.onAdd});
-
-  final ClosetGap gap;
-  final VoidCallback onAdd;
-
-  Future<void> _copy(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    var said = '검색어를 복사했어요: ${gap.query}';
-    try {
-      await Clipboard.setData(ClipboardData(text: gap.query));
-    } catch (_) {
-      said = '복사하지 못했어요. 검색어: ${gap.query}';
-    }
-    messenger.showSnackBar(SnackBar(content: Text(said)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return _Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              SizedBox.square(
-                dimension: 72,
-                child: Garment(category: gap.category, color: gap.draft.swatch),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(gap.query, style: text.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(gap.reason, style: text.bodyMedium),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 4,
-            children: [
-              TextButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add),
-                label: const Text('후보 추가'),
-              ),
-              TextButton.icon(
-                onPressed: () => _copy(context),
-                icon: const Icon(Icons.copy_outlined),
-                label: const Text('검색어 복사'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 사진이 있으면 사진, 없으면 화면 스타일에 맞는 그림
-class _Picture extends StatelessWidget {
-  const _Picture(this.item, {required this.size});
+/// 종이에 붙인 옷 하나 + 아래 모서리에 비스듬히 붙인 이름표
+class _Stuck extends StatelessWidget {
+  const _Stuck(
+    this.item, {
+    required this.height,
+    this.tilt = -4,
+    this.tag,
+    this.light = false,
+    this.over = EdgeInsets.zero,
+    this.flies = false,
+  });
 
   final Item item;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => item.image.isEmpty
-      ? ItemThumb(item, size: size)
-      : SizedBox.square(
-          dimension: size,
-          child: ItemPicture(item, radius: size * 0.28),
-        );
-}
-
-/// 의견 — 색만으로 구분하지 않게 아이콘과 글을 같이 쓴다
-class _VerdictBadge extends StatelessWidget {
-  const _VerdictBadge(this.verdict);
-
-  final Verdict verdict;
+  final double height; // 가장 클 때의 높이. 자리가 좁으면 그만큼 낮아져 위아래가 비지 않는다
+  final EdgeInsets over; // 자리 밖으로 넘겨 붙이는 폭 (화면 끝 · 옆 스티커 위)
+  final double tilt;
+  final String? tag;
+  final bool light; // 흰 이름표
+  final bool flies; // 목록 ↔ 자세히 화면을 잇는다
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    final (icon, bg, fg) = switch (verdict) {
-      Verdict.buy => (Icons.check, c.primary, c.onPrimary),
-      Verdict.think => (
-        Icons.hourglass_empty,
-        c.secondaryContainer,
-        c.onSecondaryContainer,
-      ),
-      Verdict.skip => (Icons.layers_outlined, c.onSurface, c.surface),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              verdict.label,
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: fg),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WishCard extends StatelessWidget {
-  const _WishCard(this.item, this.advice, this.days);
-
-  final Item item;
-  final ShoppingAdvice advice;
-  final List<UpcomingDay> days;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return _Panel(
-      onTap: () => Navigator.of(
-        context,
-      ).push(motionRoute(context, _WishScreen(item, advice, days))),
-      child: Row(
-        children: [
-          _Picture(item, size: 84),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.titleMedium,
-                ),
-                const SizedBox(height: 6),
-                _VerdictBadge(advice.verdict),
-                if (advice.reasons.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(advice.reasons.first, style: text.bodyMedium),
-                ],
-              ],
-            ),
-          ),
-          const Icon(Icons.chevron_right),
-        ],
-      ),
-    );
-  }
-}
-
-/// 후보 상세 — 근거를 모두 펼쳐 보고 결정한다.
-/// StatefulWidget: 저장 중인지, 고친 뒤의 옷과 의견은 이 화면만 쓰는 값이다.
-class _WishScreen extends StatefulWidget {
-  const _WishScreen(this.item, this.advice, this.days);
-
-  final Item item;
-  final ShoppingAdvice advice;
-  final List<UpcomingDay> days;
-
-  @override
-  State<_WishScreen> createState() => _WishScreenState();
-}
-
-class _WishScreenState extends State<_WishScreen> {
-  late Item _item = widget.item;
-  late ShoppingAdvice _advice = widget.advice;
-  bool _busy = false;
-
-  /// 서버에 쓰고 성공하면 목록으로 돌아간다
-  Future<void> _finish(
-    Future<void> Function() write, {
-    required String done,
-    required String failed,
-  }) async {
-    setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await write();
-      messenger.showSnackBar(SnackBar(content: Text(done)));
-      if (mounted) Navigator.of(context).pop();
-    } catch (_) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('$failed 연결을 확인하고 다시 시도해 주세요.')),
-      );
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _bought() {
-    final vm = context.read<ItemViewModel>();
-    return _finish(
-      () => vm.save(_item.copyWith(owned: true), isNew: false),
-      done: '내 옷장에 넣었어요.',
-      failed: '옷장에 넣지 못했어요.',
-    );
-  }
-
-  Future<void> _drop() async {
-    final vm = context.read<ItemViewModel>();
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('후보에서 지울까요?'),
-        content: Text('${_item.name}\n지우면 되돌릴 수 없어요.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('지우기'),
-          ),
-        ],
-      ),
-    );
-    if (yes != true || !mounted) return;
-    await _finish(
-      () => vm.delete(_item.id),
-      done: '후보에서 지웠어요.',
-      failed: '지우지 못했어요.',
-    );
-  }
-
-  Future<void> _edit() async {
-    final vm = context.read<ItemViewModel>();
-    final saved = await Navigator.of(
-      context,
-    ).push<Item>(motionRoute(context, ItemFormScreen(initial: _item)));
-    if (saved == null || !mounted) return;
-    if (saved.owned) return Navigator.of(context).pop(); // 폼에서 옷장으로 옮겼다
-    setState(() {
-      _item = saved;
-      _advice = adviseOn(saved, vm.lastLoaded, widget.days);
-    });
-  }
-
-  void _tryOn() {
-    context.read<HomeTab>().go(HomeTab.inspire, tryOn: _item);
-    Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final a = _advice;
-    final side = sideOf(context);
-    return PopScope(
-      canPop: !_busy, // 저장 중에 나가면 뒤 화면까지 닫힌다
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('살까 고민 중'),
-          actions: [
-            IconButton(
-              tooltip: '수정',
-              icon: const Icon(Icons.edit),
-              onPressed: _busy ? null : _edit,
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: ListView(
-          padding: EdgeInsets.fromLTRB(side, 4, side, 32),
-          children: [
-            _Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final picture = Tilted(tilt, child: ItemPicture(item, radius: 20));
+    // 신발 · 모자는 옷보다 작게 — 크기가 달라야 한 장씩 붙인 것처럼 보인다
+    final small = const {'신발', '포인트'}.contains(item.category);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth + over.horizontal;
+        final h = math.min(height, wide * 1.05) * (small ? 0.84 : 1);
+        return SizedBox(
+          height: h,
+          child: Center(
+            child: ConstrainedBox(
+              // 넓은 창에서 이름표가 옷에서 멀어지지 않게
+              constraints: BoxConstraints(maxWidth: height * 1.25),
+              child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  Center(child: _Picture(_item, size: 160)),
-                  const SizedBox(height: 16),
-                  Text(_item.name, style: text.titleLarge),
-                  Text(
-                    '${_item.category} · ${warmthLabels[_item.warmth]} · ${_item.look}',
-                    style: text.bodyMedium,
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: -over.left,
+                    right: -over.right,
+                    // 왜 움직이나: 누른 스티커가 그대로 커져, 같은 옷을 자세히 보는 중임을 안다
+                    child: flies
+                        ? Hero(tag: 'shop-${item.id}', child: picture)
+                        : picture,
                   ),
-                  const SizedBox(height: 12),
-                  _VerdictBadge(a.verdict),
-                  for (final r in a.reasons)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text('· $r'),
+                  if (tag != null)
+                    // 납작한 옷 아래에 이름표만 떨어져 보이지 않게 조금 올려 붙인다
+                    Align(
+                      alignment: Alignment(tilt < 0 ? -0.9 : 0.9, 0.86),
+                      child: StickerTag(tag!, tilt: -tilt, light: light),
                     ),
                 ],
               ),
             ),
-            if (a.similar.isNotEmpty) ...[
-              const _SectionTitle('비슷한 내 옷과 나란히'),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 스티커와 글을 나란히 놓기 어려운 화면인지 (폭이 좁거나 글자를 키웠다)
+bool _tight(BuildContext context) =>
+    MediaQuery.sizeOf(context).width * 10 <
+    MediaQuery.textScalerOf(context).scale(10) * 330;
+
+/// 큰 스티커 옆에 글. 폭이 좁거나 글자가 크면 글이 스티커 아래로 내려간다
+class _Beside extends StatelessWidget {
+  const _Beside({required this.sticker, required this.body, this.flip = false});
+
+  final Widget sticker;
+  final Widget body;
+  final bool flip; // 글이 왼쪽
+
+  @override
+  Widget build(BuildContext context) {
+    if (_tight(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [sticker, const SizedBox(height: 12), body],
+      );
+    }
+    final parts = [
+      Expanded(flex: 11, child: sticker),
+      const SizedBox(width: 12),
+      Expanded(flex: 10, child: body),
+    ];
+    return Row(children: flip ? parts.reversed.toList() : parts);
+  }
+}
+
+/// 옆으로 넘겨 보는 줄 — 화면 끝까지 이어진다
+class _Strip extends StatelessWidget {
+  const _Strip({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => ScrollConfiguration(
+    // 데스크톱에서도 마우스로 끌어 넘긴다
+    behavior: ScrollConfiguration.of(
+      context,
+    ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      padding: EdgeInsets.symmetric(horizontal: sideOf(context)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (n, c) in children.indexed) ...[
+            if (n > 0) const SizedBox(width: 18),
+            c,
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+/// 종이 위에 놓는 흰 알약 버튼
+class _PaperButton extends StatelessWidget {
+  const _PaperButton(this.label, {this.icon, required this.onPressed});
+
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    style: OutlinedButton.styleFrom(
+      backgroundColor: Colors.white,
+      side: BorderSide.none,
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+    ),
+    onPressed: onPressed,
+    icon: icon == null ? null : Icon(icon, size: 18),
+    label: Text(label),
+  );
+}
+
+/// 모자란 옷 하나 — 큰 스티커 + 왜 필요한지 + 다음 행동
+class _GapSticker extends StatelessWidget {
+  const _GapSticker(
+    this.gap, {
+    required this.flip,
+    required this.wish,
+    required this.onKeep,
+  });
+
+  final ClosetGap gap;
+  final bool flip;
+  final Item? wish; // 이미 항아리에 있는 옷
+  final ValueChanged<Item>? onKeep;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final shown = wish ?? gap.draft;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: _Beside(
+        flip: flip,
+        sticker: _Stuck(
+          shown,
+          height: 230,
+          over: flip
+              ? const EdgeInsets.only(right: 14)
+              : const EdgeInsets.only(left: 14),
+          tilt: flip ? 5 : -5,
+          tag: wish == null ? '아직 없어요' : '위시',
+          light: wish != null,
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 담은 뒤에는 추천이 아니라 그 옷의 이름을 적는다
+            Text(wish?.name ?? gap.headline, style: text.titleLarge),
+            const SizedBox(height: 6),
+            Text(gap.reason, style: text.bodyMedium),
+            const SizedBox(height: 12),
+            if (wish == null)
               Wrap(
-                spacing: 12,
-                runSpacing: 12,
+                spacing: 6, // 390px 화면에서 두 버튼이 한 줄에 들어간다
+                runSpacing: 8,
                 children: [
-                  _Compared(_item, label: '후보'),
-                  for (final i in a.similar.take(5)) _Compared(i, label: '내 옷'),
-                ],
-              ),
-            ],
-            if (a.outfits.isNotEmpty) ...[
-              const _SectionTitle('이 옷으로 만드는 코디'),
-              for (final o in a.outfits.take(3)) ...[
-                OutfitView(items: o.items),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 16),
-                  child: Text(
-                    o.items.map((i) => i.name).join(' · '),
-                    style: text.bodySmall,
+                  _PaperButton(
+                    '항아리에 담기',
+                    onPressed: onKeep == null ? null : () => onKeep!(shown),
                   ),
-                ),
-              ],
-            ],
-            if (a.usefulDays.isNotEmpty) ...[
-              const _SectionTitle('입을 수 있는 날'),
-              for (final d in a.usefulDays) _DayRow(d),
-            ],
-            const SizedBox(height: 28),
-            FilledButton.icon(
-              onPressed: _busy ? null : _bought,
-              icon: const Icon(Icons.check),
-              label: Text(_busy ? '저장 중…' : '샀어요'),
-            ),
-            const SizedBox(height: 8),
-            if (_item.category != '포인트') // 가방 · 목도리는 놓을 블록이 없다
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _tryOn,
-                icon: const Icon(Icons.auto_awesome_mosaic_outlined),
-                label: const Text('블록에서 입어 보기'),
+                  RoundButton(
+                    icon: Icons.copy_outlined,
+                    tooltip: '검색어 복사',
+                    size: 48,
+                    onPressed: () => _copy(context, gap.query),
+                  ),
+                ],
+              )
+            else
+              _PaperButton(
+                '블록에서 입어 보기',
+                icon: Icons.auto_awesome_mosaic_outlined,
+                onPressed: () =>
+                    context.read<HomeTab>().go(HomeTab.inspire, tryOn: wish),
               ),
-            TextButton(
-              onPressed: _busy ? null : _drop,
-              child: const Text('안 살래요'),
-            ),
           ],
         ),
       ),
@@ -598,52 +699,48 @@ class _WishScreenState extends State<_WishScreen> {
   }
 }
 
-class _Compared extends StatelessWidget {
-  const _Compared(this.item, {required this.label});
+/// '하나만 더한다면' 한 벌 — 누르면 근거를 펼친다
+class _Idea extends StatelessWidget {
+  const _Idea(this.suggestion, this.index, {required this.onTap});
 
-  final Item item;
-  final String label;
+  final Suggestion suggestion;
+  final int index;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return SizedBox(
-      width: 96,
-      child: Column(
-        children: [
-          _Picture(item, size: 96),
-          const SizedBox(height: 6),
-          Text(label, style: text.labelSmall),
-          Text(
-            item.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: text.bodySmall,
+    final item = suggestion.item;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.only(top: index.isOdd ? 28 : 0),
+          child: SizedBox(
+            width: 164,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Stuck(
+                  item,
+                  height: 200,
+                  tilt: const [-5.0, 4.0, -3.0, 6.0][index % 4],
+                  tag: '코디 ${suggestion.advice.outfitCount}벌',
+                  flies: true,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  item.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleSmall,
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DayRow extends StatelessWidget {
-  const _DayRow(this.day);
-
-  final UpcomingDay day;
-
-  @override
-  Widget build(BuildContext context) {
-    final w = day.weather;
-    final temp = '${w.high.round()}° / ${w.low.round()}°';
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      // 예보가 없는 날에는 날씨 그림 대신 달력을 둔다
-      leading: Icon(w.isForecast ? w.icon : Icons.event_outlined),
-      title: Text(day.title),
-      subtitle: Text(
-        '${dayLabel(w.date)} · '
-        '${w.isForecast ? temp : '서울 평년 기온 $temp (예보 없음)'}',
+        ),
       ),
     );
   }

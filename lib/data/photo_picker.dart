@@ -16,6 +16,10 @@ bool get canTakePhoto => _isPhone;
 /// 사진 선택은 폰과 웹에서 된다
 bool get canChoosePhoto => kIsWeb || _isPhone;
 
-/// 고르지 않고 닫으면 null
-Future<String?> pickPhoto({required bool camera}) =>
-    platform.pickPhoto(camera: camera);
+/// 고르지 않고 닫으면 null. [maxSide]는 줄인 뒤의 긴 변 —
+/// 화면 캡처는 옷이 화면의 일부뿐이라 [screenshotSide]로 크게 받아야 오려도 흐리지 않다
+Future<String?> pickPhoto({required bool camera, int maxSide = 800}) =>
+    platform.pickPhoto(camera: camera, maxSide: maxSide);
+
+/// 화면 캡처를 받을 때의 긴 변
+const screenshotSide = 1600;

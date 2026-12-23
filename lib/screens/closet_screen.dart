@@ -1,12 +1,17 @@
-// 종류 통계 · 앱 소개 — 내 옷을 종류별로 세어 막대로 보여 준다.
+// 종류 통계 · 앱 소개 — 내 옷을 종류별로 세어, 스티커를 겹쳐 늘어놓은 길이로 보여 준다.
 // 같은 ItemViewModel(Provider)의 목록을 읽으므로 추가/수정하면 숫자가 바뀐다.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../logic/josa.dart';
 import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
 import '../widgets/app_style.dart';
+import '../widgets/collage.dart';
 import '../widgets/garment.dart';
+import '../widgets/paper_bits.dart';
 import '../widgets/state_views.dart';
 
 /// StatelessWidget: ViewModel의 목록을 읽어 종류별 개수를 그린다.
@@ -15,6 +20,7 @@ class ClosetScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Paper.lilac,
     appBar: AppBar(title: const Text('종류 통계')),
     body: ItemsLoader(builder: (items) => _Stats(items)),
   );
@@ -27,78 +33,122 @@ class _Stats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final inOutfit = context.watch<ItemViewModel>().paletteCount;
+    final hearts = context.watch<ItemViewModel>().paletteCount;
+    final text = Theme.of(context).textTheme;
 
-    // 종류별 개수 세기
-    final counts = <String, int>{for (final s in itemCategories) s: 0};
-    for (final c in all) {
-      counts[c.category] = (counts[c.category] ?? 0) + 1;
-    }
-    final maxCount = counts.values.fold<int>(1, (m, v) => v > m ? v : m);
+    // 종류별로 모으기
+    final byKind = {
+      for (final c in itemCategories)
+        c: all.where((i) => i.category == c).toList(),
+    };
+    final most = byKind.values.fold(0, (m, v) => math.max(m, v.length));
+    final top = [
+      for (final MapEntry(:key, :value) in byKind.entries)
+        if (value.length == most) key,
+    ];
 
     return ListView(
-      padding: EdgeInsets.symmetric(horizontal: sideOf(context), vertical: 16),
+      padding: EdgeInsets.fromLTRB(
+        sideOf(context),
+        8,
+        sideOf(context),
+        bottomOf(context),
+      ),
       children: [
-        Text(
-          '내 옷 ${all.length}벌 · 코디에 담은 옷 $inOutfit벌',
-          style: Theme.of(context).textTheme.titleMedium,
+        BigTitle(
+          all.isEmpty
+              ? '아직\n비어 있어요'
+              // 가장 많은 종류가 하나일 때만 그렇게 말한다
+              : top.length == 1
+              ? '${josa(top.single, '이', '가')}\n제일 많아요'
+              : '골고루\n모았어요',
         ),
+        const SizedBox(height: 8),
+        Text('내 옷 ${all.length}벌 · 최애 $hearts벌', style: text.titleSmall),
         if (all.isEmpty) const Text('옷장에 옷을 추가하면 종류별로 세어 드려요.'),
-        const SizedBox(height: 16),
-        for (final s in itemCategories)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                SizedBox(
-                  // 글자를 키우면 이름 자리도 함께 넓어진다
-                  width: 36 + MediaQuery.textScalerOf(context).scale(56),
-                  child: Row(
-                    children: [
-                      SizedBox.square(
-                        dimension: 24,
-                        child: Garment(
-                          category: s,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(s),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, c) {
-                      final frac = (counts[s] ?? 0) / maxCount;
-                      return Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          height: 28,
-                          width: (c.maxWidth * frac).clamp(2.0, c.maxWidth),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primary,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text('${counts[s]}'),
-              ],
-            ),
-          ),
-        const Divider(height: 32),
-        Text('이 앱은', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 24),
+        for (final MapEntry(:key, :value) in byKind.entries)
+          _KindRow(key, value, most: most),
+        const SizedBox(height: 32),
+        Text('이 앱은', style: text.titleLarge),
         const SizedBox(height: 8),
         const Text(
           '내 옷장은 가진 옷을 사진 · 링크로 모아 두고, 날씨와 그날의 일정에 '
           '맞춰 입을 옷을 골라 주는 앱입니다. '
           '옷을 사기 전에는 가진 옷과 먼저 맞춰 볼 수 있어요.',
+          style: TextStyle(height: 1.6),
         ),
       ],
+    );
+  }
+}
+
+/// 한 종류 — 큰 숫자와, 그 수만큼 겹쳐 늘어놓은 스티커. 모든 줄의 간격이 같아 길이로 견줄 수 있다
+class _KindRow extends StatelessWidget {
+  const _KindRow(this.kind, this.items, {required this.most});
+
+  final String kind;
+  final List<Item> items;
+  final int most; // 가장 많은 종류의 개수
+
+  static const _size = 78.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scale = MediaQuery.textScalerOf(context);
+    return Semantics(
+      label: '$kind ${items.length}벌',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(
+          children: [
+            SizedBox(
+              // 글자를 키우면 이름 자리도 함께 넓어진다
+              width: scale.scale(56),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${items.length}',
+                    style: text.headlineMedium?.copyWith(height: 1),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(kind, style: text.bodySmall?.copyWith(color: inkColor)),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SizedBox(
+                height: _size,
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final step = math.min(
+                      _size * 0.72,
+                      (box.maxWidth - _size) / math.max(1, most - 1),
+                    );
+                    return Stack(
+                      children: [
+                        for (final (n, item) in items.indexed)
+                          Positioned(
+                            left: n * step,
+                            width: _size,
+                            height: _size,
+                            child: Tilted(
+                              const [-5.0, 4.0, 7.0, -3.0][n % 4],
+                              child: ItemPicture(item, radius: 10),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

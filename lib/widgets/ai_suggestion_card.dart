@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../models/item.dart';
+import 'app_style.dart';
+import 'paper_bits.dart';
 
 /// StatefulWidget: 버튼을 눌렀는지 · 받은 답은 이 카드만 쓰는 값이다.
 class AiSuggestionCard extends StatefulWidget {
@@ -40,57 +42,64 @@ class _AiSuggestionCardState extends State<AiSuggestionCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.auto_awesome),
-                SizedBox(width: 8),
-                Text('AI 코디 팁 (예시)'),
-              ],
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('이 옷, 어떻게 입지?', style: text.titleLarge),
+        const SizedBox(height: 4),
+        const Text('AI 코디 팁 (예시)'),
+        const SizedBox(height: 14),
+        if (_answer == null)
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: inkColor,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
             ),
-            const SizedBox(height: 12),
-            if (_answer == null)
-              OutlinedButton(
-                onPressed: () => setState(() => _answer = _fakeAi()),
-                child: const Text('코디 팁 받기'),
-              )
-            else
-              FutureBuilder<String>(
-                future: _answer,
-                builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const Row(
-                      children: [
-                        SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        SizedBox(width: 12),
-                        Text('AI가 생각하는 중…'),
-                      ],
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(snap.data ?? ''),
-                      const SizedBox(height: 8),
-                      Text(
-                        'AI 생성 예시 · 실제 AI가 아니라 미리 준비한 답입니다',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  );
-                },
-              ),
-          ],
-        ),
-      ),
+            // 중괄호가 없으면 setState가 Future를 돌려받아 개발 모드에서 멈춘다
+            onPressed: () => setState(() {
+              _answer = _fakeAi();
+            }),
+            child: const Text('코디 팁 받기'),
+          )
+        else
+          FutureBuilder<String>(
+            future: _answer,
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return const Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 12),
+                    Expanded(child: Text('AI가 생각하는 중…')),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    keepWords(snap.data ?? ''),
+                    semanticsLabel: snap.data,
+                    style: text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'AI 생성 예시 · 실제 AI가 아니라 미리 준비한 답입니다',
+                    style: text.bodySmall?.copyWith(color: inkColor),
+                  ),
+                ],
+              );
+            },
+          ),
+      ],
     );
   }
 }

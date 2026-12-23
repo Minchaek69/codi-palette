@@ -7,12 +7,14 @@ import 'package:http/http.dart' as http;
 /// 링크에서 찾은 사진. 이름(title)과 색(color, '#RRGGBB')은 모르면 ''
 typedef LinkPhoto = ({String image, String title, String color});
 
+/// 읽은 웹페이지. 주소가 이미지 파일이면 isImage가 true이고 html은 ''
+typedef WebPage = ({Uri url, bool isImage, String html});
+
 class PinRepository {
   PinRepository({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
   static const _timeout = Duration(seconds: 8);
-  static const _maxPage = 1024 * 1024; // 페이지는 앞쪽 1MB만 읽는다 (og 태그는 <head>에 있다)
   static final _pinPath = RegExp(r'/pin/(?:[^/]*--)?(\d+)');
   static final _imagePath = RegExp(
     r'\.(jpe?g|png|webp|gif|avif|bmp)(?![a-z0-9])',
@@ -78,7 +80,7 @@ class PinRepository {
         } when url.startsWith('https://')) {
           return _photo(
             url,
-            title: title is String ? _oneLine(title) : '',
+            title: title is String ? oneLine(title) : '',
             color:
                 color is String && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(color)
                 ? color.toUpperCase()
@@ -121,87 +123,111 @@ class PinRepository {
   }
 
   Future<LinkPhoto?> _open(Uri uri) async {
-    final res = await _client.send(http.Request('GET', uri));
-    if (res.statusCode != 200) return null;
-    final type = res.headers['content-type'] ?? '';
-    // 확장자가 없는 이미지 주소 (svg는 Flutter가 그리지 못한다)
-    if (type.startsWith('image/') && !type.contains('svg')) {
-      return _photo('$uri');
-    }
-    if (!type.contains('html')) return null;
-
-    final bytes = <int>[];
-    await for (final chunk in res.stream) {
-      bytes.addAll(chunk);
-      if (bytes.length >= _maxPage) break;
-    }
-    final meta = _metaOf(utf8.decode(bytes, allowMalformed: true));
-    final src = meta['og:image'] ?? meta['twitter:image'];
-    if (src == null) return null;
-
-    // 다른 주소로 옮겨졌으면 옮겨 간 페이지를 기준으로 상대 주소를 푼다
-    final base = switch (res) {
-      http.BaseResponseWithUrl(:final url) => url,
-      _ => uri,
-    };
-    final image = base.resolve(src);
-    final secure = image.isScheme('http')
-        ? image.replace(scheme: 'https')
-        : image;
-    if (!secure.isScheme('https') || secure.host.isEmpty) return null;
+    final page = await readPage(_client, uri);
+    if (page == null) return null;
+    if (page.isImage) return _photo('$uri');
+    final meta = metaOf(page.html);
+    final image = httpsImage(
+      page.url,
+      meta['og:image'] ?? meta['twitter:image'],
+    );
+    if (image == null) return null;
     final title = meta['og:title'] ?? '';
     // 옛 한글 인코딩(EUC-KR) 페이지는 글자가 깨지므로 이름을 비워 둔다
     return _photo(
-      '$secure',
+      image,
       // '니트 | 쇼핑몰 이름'에서는 앞의 상품 이름만 쓴다
-      title: title.contains('\uFFFD') ? '' : _oneLine(title).split(' | ').first,
+      title: title.contains('\uFFFD') ? '' : oneLine(title).split(' | ').first,
     );
   }
-
-  static final _metaTag = RegExp(
-    r'''<meta\b(?:"[^"]*"|'[^']*'|[^>"'])*>''',
-    caseSensitive: false,
-  );
-  static final _attribute = RegExp(
-    r'''([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))''',
-  );
-
-  /// `<meta property="og:image" content="…">` → {'og:image': '…'} (속성 순서 · 따옴표는 달라도 된다)
-  static Map<String, String> _metaOf(String html) {
-    final found = <String, String>{};
-    for (final tag in _metaTag.allMatches(html)) {
-      final a = {
-        for (final m in _attribute.allMatches(tag[0]!))
-          m[1]!.toLowerCase(): m[2] ?? m[3] ?? m[4] ?? '',
-      };
-      final key = (a['property'] ?? a['name'])?.toLowerCase();
-      final content = _unescape(a['content'] ?? '').trim();
-      if (key != null && content.isNotEmpty) {
-        found.putIfAbsent(key, () => content);
-      }
-    }
-    return found;
-  }
-
-  /// HTML에서 쓰는 &amp; · &#39; 같은 표시를 원래 글자로
-  static String _unescape(String s) => s.replaceAllMapped(
-    RegExp(r'&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(\w+));'),
-    (m) {
-      const names = {
-        'amp': '&',
-        'quot': '"',
-        'apos': "'",
-        'lt': '<',
-        'gt': '>',
-        'nbsp': ' ',
-      };
-      if (m[3] != null) return names[m[3]] ?? m[0]!;
-      final code = m[1] != null
-          ? int.parse(m[1]!)
-          : int.parse(m[2]!, radix: 16);
-      return code <= 0x10FFFF ? String.fromCharCode(code) : m[0]!;
-    },
-  );
-
-  static String _oneLine(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
+
+// ── 웹페이지 읽기 (link_product.dart도 같이 쓴다) ──
+
+const _maxPage = 1024 * 1024; // 페이지는 앞쪽 1MB만 읽는다 (og 태그는 <head>에 있다)
+
+/// 페이지를 읽는다. 없는 페이지 · 이미지도 글도 아닌 파일이면 null
+Future<WebPage?> readPage(http.Client client, Uri uri) async {
+  final res = await client.send(http.Request('GET', uri));
+  if (res.statusCode != 200) return null;
+  // 다른 주소로 옮겨졌으면 옮겨 간 페이지를 기준으로 상대 주소를 푼다
+  final url = switch (res) {
+    http.BaseResponseWithUrl(:final url) => url,
+    _ => uri,
+  };
+  final type = res.headers['content-type'] ?? '';
+  // 확장자가 없는 이미지 주소 (svg는 Flutter가 그리지 못한다)
+  if (type.startsWith('image/') && !type.contains('svg')) {
+    return (url: url, isImage: true, html: '');
+  }
+  if (!type.contains('html')) return null;
+
+  final bytes = <int>[];
+  await for (final chunk in res.stream) {
+    bytes.addAll(chunk);
+    if (bytes.length >= _maxPage) break;
+  }
+  final html = utf8.decode(bytes, allowMalformed: true);
+  return (url: url, isImage: false, html: html);
+}
+
+/// 페이지에 적힌 사진 주소 → https 주소. 쓸 수 없으면 null
+String? httpsImage(Uri page, String? src) {
+  if (src == null || src.isEmpty) return null;
+  try {
+    final image = page.resolve(src);
+    final secure = image.isScheme('http')
+        ? image.replace(scheme: 'https')
+        : image;
+    return secure.isScheme('https') && secure.host.isNotEmpty
+        ? '$secure'
+        : null;
+  } on FormatException {
+    return null; // 주소가 아닌 글자
+  }
+}
+
+final _metaTag = RegExp(
+  r'''<meta\b(?:"[^"]*"|'[^']*'|[^>"'])*>''',
+  caseSensitive: false,
+);
+final _attribute = RegExp(
+  r'''([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))''',
+);
+
+/// `<meta property="og:image" content="…">` → {'og:image': '…'} (속성 순서 · 따옴표는 달라도 된다)
+Map<String, String> metaOf(String html) {
+  final found = <String, String>{};
+  for (final tag in _metaTag.allMatches(html)) {
+    final a = {
+      for (final m in _attribute.allMatches(tag[0]!))
+        m[1]!.toLowerCase(): m[2] ?? m[3] ?? m[4] ?? '',
+    };
+    final key = (a['property'] ?? a['name'])?.toLowerCase();
+    final content = unescapeHtml(a['content'] ?? '').trim();
+    if (key != null && content.isNotEmpty) {
+      found.putIfAbsent(key, () => content);
+    }
+  }
+  return found;
+}
+
+/// HTML에서 쓰는 &amp; · &#39; 같은 표시를 원래 글자로
+String unescapeHtml(String s) => s.replaceAllMapped(
+  RegExp(r'&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(\w+));'),
+  (m) {
+    const names = {
+      'amp': '&',
+      'quot': '"',
+      'apos': "'",
+      'lt': '<',
+      'gt': '>',
+      'nbsp': ' ',
+    };
+    if (m[3] != null) return names[m[3]] ?? m[0]!;
+    final code = m[1] != null ? int.parse(m[1]!) : int.parse(m[2]!, radix: 16);
+    return code <= 0x10FFFF ? String.fromCharCode(code) : m[0]!;
+  },
+);
+
+String oneLine(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();

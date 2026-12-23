@@ -1,5 +1,5 @@
-// 영감 블록 계산 — 블록에 넣을 옷 고르기 · 무작위 섞기 · 맞춘 코디에 대한 의견 · 사진 색과 가까운 옷 찾기.
-// 화면 없이 테스트할 수 있게 math.Random을 밖에서 받는다.
+// 영감 블록 계산 — 블록에 넣을 옷 고르기 · 코디 의견 · 평소 스타일 · 사진 색과 가까운 옷 찾기.
+// 무엇을 권할지는 recommend_blocks.dart가 정한다.
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
@@ -31,6 +31,33 @@ typedef Blocks = Map<BlockSlot, Item?>;
 /// 원피스는 윗옷 자리에 놓이고 아래옷 자리까지 차지한다
 bool isDress(Item? i) => i?.category == '원피스';
 
+/// 어떤 옷까지 넣어 추천할지
+enum IdeaSource {
+  mine('내 옷만'),
+  wishes('위시도'),
+  catalog('없는 옷도');
+
+  const IdeaSource(this.label);
+  final String label;
+}
+
+/// [source]에 맞는 옷. 이미 옷장이나 위시에 있는 도감 옷(사진이 같다)은 두 번 넣지 않는다.
+List<Item> ideaItems(
+  IdeaSource source, {
+  required List<Item> closet,
+  required List<Item> wishes,
+  required List<Item> catalog,
+}) {
+  final has = {for (final i in closet.followedBy(wishes)) i.image};
+  return [
+    ...closet,
+    if (source != IdeaSource.mine) ...wishes,
+    if (source == IdeaSource.catalog)
+      for (final i in catalog)
+        if (!has.contains(i.image)) i,
+  ];
+}
+
 BlockOptions blockOptions(List<Item> items) {
   List<Item?> of(String c) => [
     for (final i in items)
@@ -45,16 +72,29 @@ BlockOptions blockOptions(List<Item> items) {
   };
 }
 
-/// 고른 옷이 목록에 아직 있으면 그대로, 지워졌거나 고른 적이 없으면 첫 옷을 놓는다
-Blocks placeBlocks(BlockOptions options, Blocks chosen) => {
-  for (final MapEntry(key: slot, value: list) in options.entries)
-    slot: list.isEmpty
-        ? null
-        : list.firstWhere(
-            (i) => chosen.containsKey(slot) && i?.id == chosen[slot]?.id,
-            orElse: () => list.first,
-          ),
-};
+/// 고른 옷이 목록에 아직 있으면 그대로 놓는다. 지워졌거나 고른 적이 없는 자리는 [ideas](좋은 순서)의 옷을,
+/// 추천도 없으면 첫 옷을 놓는다.
+Blocks placeBlocks(
+  BlockOptions options,
+  Blocks chosen, {
+  List<Blocks> ideas = const [],
+}) {
+  Item? place(BlockSlot slot, List<Item?> list) {
+    for (final b in [chosen, ...ideas]) {
+      if (!b.containsKey(slot)) continue;
+      // 겉옷의 '없음'은 고른 것이지만, 원피스에 가려진 아래옷의 빈칸은 고른 것이 아니다
+      if (b[slot] == null && slot != BlockSlot.outer) continue;
+      final kept = list.indexed.where((e) => e.$2?.id == b[slot]?.id);
+      if (kept.isNotEmpty) return kept.first.$2;
+    }
+    return list.firstOrNull;
+  }
+
+  return {
+    for (final MapEntry(key: slot, value: list) in options.entries)
+      slot: place(slot, list),
+  };
+}
 
 /// 실제로 입는 옷만 위에서 아래 순서로 (원피스면 아래옷은 뺀다)
 List<Item> outfitOf(Blocks b) => [
@@ -63,72 +103,6 @@ List<Item> outfitOf(Blocks b) => [
   if (!isDress(b[BlockSlot.top])) ?b[BlockSlot.bottom],
   ?b[BlockSlot.shoes],
 ];
-
-String _comboKey(Blocks b) => outfitOf(b).map((i) => i.id).join('+');
-
-/// 고정하지 않은 블록을 새로 뽑는다. [weightOf]가 없으면 모두 같은 확률.
-/// 다른 조합이 하나라도 있으면 방금과 같은 조합은 내지 않는다.
-Blocks shuffleBlocks({
-  required BlockOptions options,
-  required Blocks current,
-  required Set<BlockSlot> locked,
-  required math.Random random,
-  double Function(Item? item)? weightOf,
-}) {
-  List<Item?> pool(BlockSlot slot) {
-    final all = options[slot] ?? const [];
-    if (slot != BlockSlot.top || !locked.contains(BlockSlot.bottom)) return all;
-    // 아래옷을 고정했으면 그 자리를 덮는 원피스는 뽑지 않는다
-    final tops = all.where((i) => !isDress(i)).toList();
-    return tops.isEmpty ? all : tops;
-  }
-
-  final free = [
-    for (final s in BlockSlot.values)
-      if (!locked.contains(s) && pool(s).isNotEmpty) s,
-  ];
-  final next = {
-    ...current,
-    for (final s in free) s: _pick(pool(s), random, weightOf),
-  };
-  if (_comboKey(next) != _comboKey(current)) return next;
-
-  // 우연히 같은 조합이 나왔다 → 보이는 블록 하나를 다른 옷으로 바꾼다
-  for (final s in free..shuffle(random)) {
-    if (s == BlockSlot.bottom && isDress(next[BlockSlot.top])) continue;
-    final others = pool(s).where((i) => i?.id != current[s]?.id).toList();
-    if (others.isEmpty) continue;
-    next[s] = _pick(others, random, weightOf);
-    break;
-  }
-  return next;
-}
-
-Item? _pick(
-  List<Item?> pool,
-  math.Random random,
-  double Function(Item?)? weightOf,
-) {
-  if (weightOf == null) return pool[random.nextInt(pool.length)];
-  final weights = [for (final i in pool) weightOf(i)];
-  var r = random.nextDouble() * weights.fold(0.0, (a, b) => a + b);
-  for (final (n, w) in weights.indexed) {
-    r -= w;
-    if (r < 0) return pool[n];
-  }
-  return pool.last;
-}
-
-/// '오늘 날씨에 맞게' 뽑을 때의 무게 — 두께가 맞고 평소 분위기에 가까울수록 자주 나온다
-double todayWeight(Item? i, DayWeather w, {String? usualLook}) {
-  final target = warmthTargetFor(w);
-  if (i == null) return target.outer == 0 ? 3 : 0.05; // 겉옷 없음
-  final warmth = const [1, 0.3, 0.08, 0.03][warmthGap(i, target).abs()];
-  final look = usualLook == null
-      ? 1
-      : const [1, 0.6, 0.3, 0.15][lookGap(usualLook, i.look)];
-  return (warmth * look).toDouble();
-}
 
 /// 코디에 대한 한 줄 의견
 typedef Remark = ({bool good, String text});
@@ -156,12 +130,12 @@ List<Remark> remarksOn(
         body.every((i) => i.look == '운동') &&
         body.any((i) => warmthGap(i, target) < 0);
     if (sporty) target = targetFor(weather, '운동');
+    final request = OutfitRequest(closet: items, weather: weather, look: '운동');
+    int gap(Item i) => sporty ? gapOn(i, request) : warmthGap(i, target);
     final temp = weather.isForecast ? '오늘 기온' : '평년 기온';
-    final thin = items.where((i) => warmthGap(i, target) < 0);
+    final thin = items.where((i) => gap(i) < 0);
     final thick = items.where(
-      (i) =>
-          warmthGap(i, target) > 0 ||
-          (sporty && i.category == '아우터' && i.warmth == 3),
+      (i) => gap(i) > 0 || (sporty && i.category == '아우터' && i.warmth == 3),
     );
     final needsOuter = target.outer > 0 && !has('아우터');
     if (needsOuter) bad('$temp에는 겉옷이 필요해요');
@@ -222,7 +196,7 @@ StyleProfile recentStyle(
   ];
   return StyleProfile.from(
     worn.skip(math.max(0, worn.length - last)).toList(),
-    closet,
+    closet.where((i) => i.owned).toList(), // 위시나 도감의 옷은 평소 옷이 아니다
     until: today,
   );
 }

@@ -5,9 +5,10 @@ import 'package:flutter/services.dart';
 
 const _channel = MethodChannel('codi_palette/photo');
 
-Future<String?> pickPhoto({required bool camera}) async {
+Future<String?> pickPhoto({required bool camera, required int maxSide}) async {
   final bytes = await _channel.invokeMethod<Uint8List>(
     camera ? 'camera' : 'gallery',
+    maxSide,
   );
   return bytes == null ? null : 'data:image/jpeg;base64,${base64Encode(bytes)}';
 }

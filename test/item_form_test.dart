@@ -9,6 +9,9 @@ import 'package:codi_palette/screens/item_detail_screen.dart';
 import 'package:codi_palette/screens/item_form_screen.dart';
 import 'package:codi_palette/viewmodels/item_view_model.dart';
 import 'package:codi_palette/viewmodels/settings_view_model.dart';
+import 'package:codi_palette/widgets/app_style.dart';
+import 'package:codi_palette/widgets/garment.dart';
+import 'package:codi_palette/widgets/sticker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,11 +32,13 @@ Future<void> tapSave(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// 폼만 띄운다. 링크는 가짜 상품 페이지로 열리고, 사진 색은 [readColor]가 돌려준다.
+/// 폼만 띄운다. 링크는 가짜 상품 페이지로 열리고, 사진 색은 [readColor]가, 오린 스티커는 [cutOut]이 돌려준다.
 Future<FakeItemRepository> pumpForm(
   WidgetTester tester,
   ItemFormScreen form, {
   Future<String?> Function(String image)? readColor,
+  Future<String?> Function(String image)? cutOut,
+  Future<http.Response>? openPage,
   bool failSave = false,
 }) async {
   final repo = _Repo(failSave);
@@ -44,16 +49,19 @@ Future<FakeItemRepository> pumpForm(
           create: (_) => ItemViewModel(
             repo,
             readColor: readColor ?? (_) async => '#7A3B45',
+            cutOut: cutOut ?? (_) async => null, // 못 오리면 사진 그대로
             pins: PinRepository(
               client: MockClient(
-                (request) async => http.Response.bytes(
-                  utf8.encode(
-                    '<meta property="og:image" content="/img${request.url.path}.jpg">'
-                    '<meta property="og:title" content="상품${request.url.path}">',
-                  ),
-                  200,
-                  headers: {'content-type': 'text/html'},
-                ),
+                (request) async => openPage != null
+                    ? await openPage
+                    : http.Response.bytes(
+                        utf8.encode(
+                          '<meta property="og:image" content="/img${request.url.path}.jpg">'
+                          '<meta property="og:title" content="상품${request.url.path}">',
+                        ),
+                        200,
+                        headers: {'content-type': 'text/html'},
+                      ),
               ),
             ),
           ),
@@ -89,17 +97,28 @@ class _SlowRepo extends FakeItemRepository {
   }
 }
 
-Future<void> pasteLink(WidgetTester tester, String path) async {
+/// [settle]이 false면 돌고 있는 표시(오리는 중 · 읽는 중)를 기다리지 않는다
+Future<void> pasteLink(
+  WidgetTester tester,
+  String path, {
+  bool settle = true,
+}) async {
   await tester.ensureVisible(find.text('Pinterest · 링크'));
-  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 500));
   await tester.tap(find.text('Pinterest · 링크'));
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
   await tester.enterText(
     find.byKey(const Key('field-link')),
     'https://shop.example.com/$path',
   );
   await tester.tap(find.text('넣기'));
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
 }
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
@@ -109,8 +128,16 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-String fieldText(WidgetTester tester, String key) =>
-    tester.widget<TextFormField>(find.byKey(Key(key))).controller!.text;
+String fieldText(WidgetTester tester, String key) => tester
+    .widget<TextFormField>(find.byKey(Key(key), skipOffstage: false))
+    .controller!
+    .text;
+
+/// 접혀 있는 색상코드 칸을 펴고 적는다
+Future<void> enterHex(WidgetTester tester, String hex) async {
+  await tapVisible(tester, find.text('색상코드로 입력'));
+  await tester.enterText(find.byKey(const Key('field-hex')), hex);
+}
 
 void main() {
   testWidgets('빈 칸으로 저장하면 검증 안내가 뜨고 저장되지 않는다', (tester) async {
@@ -118,12 +145,14 @@ void main() {
     await tester.pumpWidget(testApp(items: repo));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('옷 추가'));
+    await tester.tap(find.byTooltip('옷 추가'));
     await tester.pumpAndSettle();
     await tapSave(tester);
 
     expect(find.text('이름을 입력하세요.'), findsOneWidget);
     expect(find.text('종류를 고르세요.'), findsOneWidget);
+    // 색상코드 칸이 접혀 있어도 색 안내는 보인다
+    expect(find.text('색을 고르세요.'), findsOneWidget);
     expect(repo.created, isEmpty);
 
     // 1글자는 너무 짧다
@@ -137,10 +166,10 @@ void main() {
     await tester.pumpWidget(testApp(items: repo));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('옷 추가'));
+    await tester.tap(find.byTooltip('옷 추가'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('field-name')), '라이트 베이지');
-    await tester.enterText(find.byKey(const Key('field-hex')), '#XYZ');
+    await enterHex(tester, '#XYZ');
     await tapSave(tester);
     expect(find.textContaining('#RRGGBB 형식입니다'), findsOneWidget);
     expect(repo.created, isEmpty);
@@ -151,14 +180,11 @@ void main() {
     await tester.pumpWidget(testApp(items: repo));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('옷 추가'));
+    await tester.tap(find.byTooltip('옷 추가'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('field-name')), '카키 셔츠');
-    await tester.tap(find.byKey(const Key('field-category')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('포인트').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('field-hex')), '#9CAE8E');
+    await tapVisible(tester, find.text('포인트'));
+    await enterHex(tester, '#9CAE8E');
     await tapSave(tester);
 
     expect(repo.created.single.name, '카키 셔츠');
@@ -175,13 +201,13 @@ void main() {
     await tester.pumpAndSettle();
     // 다크패턴 예시를 켜면 폼이 더 길어진다
     tester
-        .element(find.text('옷 추가'))
+        .element(find.byTooltip('옷 추가'))
         .read<SettingsViewModel>()
         .setShowDarkPattern(true);
 
-    await tester.tap(find.text('옷 추가'));
+    await tester.tap(find.byTooltip('옷 추가'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('field-hex')), '#9CAE8E');
+    await enterHex(tester, '#9CAE8E');
     // 포커스가 남아 있으면 입력 칸 쪽으로 되돌아가므로 먼저 푼다
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
@@ -200,6 +226,8 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('종류를 고르세요.'), findsOneWidget);
     expect(repo.created, isEmpty);
+    // 빠진 칸 가운데 맨 위 칸으로 데려간다
+    expect(find.text('이름을 입력하세요.').hitTestable(), findsOneWidget);
   });
 
   testWidgets('링크 사진을 넣으면 이름 · 색이 채워지고, 색 · 두께 · 분위기를 골라 저장한다', (tester) async {
@@ -214,9 +242,7 @@ void main() {
     expect(find.textContaining('사진에서 읽은 색 쓰기'), findsOneWidget);
     await tapVisible(tester, find.text('두꺼움'));
     await tapVisible(tester, find.text('포멀'));
-    await tapVisible(tester, find.byKey(const Key('field-category')));
-    await tester.tap(find.text('상의').last);
-    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('상의'));
     await tapSave(tester);
 
     final saved = repo.created.single;
@@ -246,9 +272,9 @@ void main() {
       readColor: (image) =>
           image.contains('old') ? first.future : Future.value('#2B3A55'),
     );
-    await pasteLink(tester, 'old');
+    await pasteLink(tester, 'old', settle: false);
     expect(find.text('사진에서 색을 읽는 중…'), findsOneWidget);
-    await pasteLink(tester, 'new');
+    await pasteLink(tester, 'new', settle: false);
     first.complete('#B0413E');
     await tester.pumpAndSettle();
     expect(fieldText(tester, 'field-hex'), '#2B3A55');
@@ -282,7 +308,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('후보 추가'), findsOneWidget);
+    expect(find.text('위시 추가'), findsOneWidget);
     await tapSave(tester);
     final saved = repo.created.single;
     expect(saved.owned, isFalse);
@@ -296,7 +322,7 @@ void main() {
   testWidgets('후보를 수정해도 옷장으로 옮겨지지 않는다', (tester) async {
     final wish = sampleItems.first.copyWith(owned: false, warmth: 3);
     final repo = await pumpForm(tester, ItemFormScreen(initial: wish));
-    expect(find.text('후보 수정'), findsOneWidget);
+    expect(find.text('위시 수정'), findsOneWidget);
     await tapSave(tester);
     expect(repo.colors.first.owned, isFalse);
     expect(repo.colors.first.warmth, 3);
@@ -390,10 +416,192 @@ void main() {
     expect((detail.fontSize, detail.color), (title.fontSize, title.color));
   });
 
-  testWidgets('좁은 화면 · 큰 글자에서도 넘치지 않는다', (tester) async {
-    tester.view.physicalSize = const Size(360, 640);
+  group('옷만 오리기', () {
+    const cut = 'data:image/png;sticker=1;base64,iVBORw0KGgo=';
+    const photo = 'https://shop.example.com/img/knit.jpg';
+    const draft = Item(id: '', name: '니트', category: '상의', hex: '#');
+    Item shown(WidgetTester tester) =>
+        tester.widget<ItemPicture>(find.byType(ItemPicture).last).item;
+    FilledButton save(WidgetTester tester) =>
+        tester.widget<FilledButton>(find.byKey(const Key('btn-save')));
+
+    testWidgets('사진을 넣으면 바로 오려 스티커가 되고, 색도 스티커에서 읽어 그대로 저장한다', (tester) async {
+      final cutting = Completer<String?>();
+      final asked = <String>[];
+      final repo = await pumpForm(
+        tester,
+        const ItemFormScreen(prefill: draft),
+        cutOut: (image) {
+          asked.add(image);
+          return cutting.future;
+        },
+        readColor: (image) async => image == cut ? '#2B3A55' : '#B0413E',
+      );
+      await pasteLink(tester, 'knit', settle: false);
+      expect(asked, [photo]);
+      expect(find.text('옷만 오리는 중…'), findsOneWidget);
+      expect(shown(tester).image, photo); // 그동안은 사진이 보인다
+      // 다 오릴 때까지 저장하지 않는다
+      expect(find.text('오리는 중…'), findsOneWidget);
+      expect(save(tester).onPressed, isNull);
+
+      cutting.complete(cut);
+      await tester.pumpAndSettle();
+      expect(shown(tester).image, cut);
+      expect(fieldText(tester, 'field-hex'), '#2B3A55');
+      await tapSave(tester);
+      expect(repo.created.single.image, cut);
+    });
+
+    testWidgets('원본과 스티커를 오가고, 고른 쪽이 저장된다', (tester) async {
+      final repo = await pumpForm(
+        tester,
+        const ItemFormScreen(prefill: draft),
+        cutOut: (_) async => cut,
+      );
+      await pasteLink(tester, 'knit');
+      await tapVisible(tester, find.text('원본 사진 쓰기'));
+      expect(shown(tester).image, photo);
+      await tapVisible(tester, find.text('스티커로 쓰기'));
+      expect(shown(tester).image, cut);
+      await tapVisible(tester, find.text('원본 사진 쓰기'));
+      await tapSave(tester);
+      expect(repo.created.single.image, photo);
+    });
+
+    testWidgets('못 오리면 솔직하게 알리고 사진 그대로 저장한다', (tester) async {
+      final repo = await pumpForm(
+        tester,
+        const ItemFormScreen(prefill: draft),
+        cutOut: (_) => Future.error(Exception('깨진 사진')),
+      );
+      await pasteLink(tester, 'knit');
+      expect(find.textContaining('오리지 못했어요. 사진 그대로'), findsOneWidget);
+      expect(find.text('스티커로 쓰기'), findsNothing);
+      expect(fieldText(tester, 'field-hex'), '#7A3B45');
+      await tapSave(tester);
+      expect(repo.created.single.image, photo);
+    });
+
+    testWidgets('앞 사진의 늦은 스티커는 버리고, 사진을 빼면 오리기도 멈춘다', (tester) async {
+      final old = Completer<String?>();
+      await pumpForm(
+        tester,
+        const ItemFormScreen(prefill: draft),
+        cutOut: (image) =>
+            image.contains('old') ? old.future : Future.value(null),
+      );
+      await pasteLink(tester, 'old', settle: false);
+      await pasteLink(tester, 'new', settle: false);
+      old.complete(cut);
+      await tester.pumpAndSettle();
+      expect(shown(tester).image, contains('new'));
+
+      await tapVisible(tester, find.text('사진 빼기'));
+      expect(shown(tester).image, isEmpty);
+      expect(find.textContaining('오리지 못했어요'), findsNothing);
+      expect(save(tester).onPressed, isNotNull);
+    });
+
+    testWidgets('예전에 넣은 사진도 수정할 때 스티커로 바꿀 수 있다', (tester) async {
+      final repo = await pumpForm(
+        tester,
+        ItemFormScreen(initial: sampleItems.first.copyWith(image: photo)),
+        cutOut: (_) async => cut,
+      );
+      await tapVisible(tester, find.text('스티커로 쓰기'));
+      expect(shown(tester).image, cut);
+      expect(fieldText(tester, 'field-hex'), '#E8DCC8'); // 정해 둔 색은 그대로
+      await tapSave(tester);
+      expect(repo.colors.first.image, cut);
+    });
+
+    testWidgets('움직임 줄이기면 스티커로 바로 바뀐다', (tester) async {
+      await pumpForm(tester, const ItemFormScreen(prefill: draft));
+      Duration time() => tester
+          .widget<AnimatedSwitcher>(find.byType(AnimatedSwitcher).first)
+          .duration;
+      expect(time(), greaterThan(Duration.zero));
+      tester
+          .element(find.byType(ItemFormScreen))
+          .read<SettingsViewModel>()
+          .setForceReduceMotion(true);
+      await tester.pump();
+      expect(time(), Duration.zero);
+    });
+  });
+
+  testWidgets('붙여 넣은 링크를 여는 동안에는 저장할 수 없다', (tester) async {
+    final page = Completer<http.Response>();
+    final repo = await pumpForm(
+      tester,
+      ItemFormScreen(prefill: sampleItems.first.copyWith(id: '')),
+      openPage: page.future,
+    );
+    FilledButton save() =>
+        tester.widget<FilledButton>(find.byKey(const Key('btn-save')));
+    await pasteLink(tester, 'knit', settle: false);
+    expect(find.text('사진을 가져오는 중…'), findsOneWidget);
+    expect(save().onPressed, isNull);
+
+    page.complete(
+      http.Response(
+        '<meta property="og:image" content="/img/knit.jpg">',
+        200,
+        headers: {'content-type': 'text/html'},
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tapSave(tester);
+    expect(repo.created.single.image, 'https://shop.example.com/img/knit.jpg');
+  });
+
+  testWidgets('종류는 도안을 눌러 고르고, 미리보기 도안도 이름 · 종류를 따라 바뀐다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpForm(tester, const ItemFormScreen());
+    await tapVisible(tester, find.text('아우터'));
+    expect(
+      tester.getSemantics(find.text('아우터')),
+      isSemantics(isButton: true, hasSelectedState: true, isSelected: true),
+    );
+    Item draft() =>
+        tester.widget<ItemPicture>(find.byType(ItemPicture).first).item;
+    expect(stickerOfItem(draft()), '자켓');
+    await tester.enterText(find.byKey(const Key('field-name')), '카멜 코트');
+    await tester.pumpAndSettle();
+    expect(stickerOfItem(draft()), '코트');
+    semantics.dispose();
+  });
+
+  testWidgets('처음에는 예시 스티커를 보여 주고, 저장은 늘 보이며 셋이 차면 먹색이 된다', (tester) async {
+    tester.view.physicalSize = const Size(390, 700);
     tester.view.devicePixelRatio = 1;
-    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    await pumpForm(tester, const ItemFormScreen());
+    final examples = find.text('예시 · 이렇게 붙어요');
+    final save = find.byKey(const Key('btn-save'));
+    Color? paint() => tester
+        .widget<FilledButton>(save)
+        .style
+        ?.backgroundColor
+        ?.resolve(const {});
+    expect(examples, findsOneWidget);
+    expect(find.byKey(const Key('field-hex')), findsNothing); // 접혀 있다
+    expect(save.hitTestable(), findsOneWidget);
+    expect(paint(), Colors.white);
+
+    await tester.enterText(find.byKey(const Key('field-name')), '카멜 코트');
+    await tapVisible(tester, find.text('아우터'));
+    await tapVisible(tester, find.byTooltip('카멜'));
+    expect(examples, findsNothing);
+    expect(save.hitTestable(), findsOneWidget);
+    expect(paint(), inkColor);
+  });
+
+  testWidgets('좁은 화면 · 큰 글자에서도 넘치지 않는다', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpForm(tester, const ItemFormScreen());

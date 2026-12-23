@@ -15,9 +15,9 @@ npm run mock     # http://localhost:3000/items
 |---|---|
 | `npm run mock` | 서버 켜기 (`--host 0.0.0.0`: 같은 Wi-Fi 실기기 접속 허용) |
 | `npm run mock:slow` | 모든 응답 2초 지연 → 로딩 상태 확인 |
-| `npm run reset` | `db.json`을 처음 상태(`db.seed.json`)로 되돌리기. 일정 날짜는 오늘 기준으로 맞춰집니다 |
+| `npm run reset` | `db.json`을 처음 상태(`db.seed.json`)로 되돌리기. 일정과 일기 날짜는 오늘 기준으로 맞춰집니다 |
 
-저장하는 것: `/items`(옷 · 쇼핑 후보) · `/plans`(일정) · `/looks`(영감 사진) · `/profile`(기본 도시 · 화면 스타일)
+저장하는 것: `/items`(옷 · 위시, 최애 · 입을 날 포함) · `/plans`(일정) · `/looks`(영감 사진) · `/profile`(기본 도시 · 화면 스타일) · `/diary`(코디 일기)
 
 확인:
 
@@ -30,6 +30,6 @@ curl -X PATCH http://localhost:3000/items/1 -H 'Content-Type: application/json' 
 
 - 앱에서 저장하면 `db.json` 파일이 **실제로 바뀝니다.** 커밋 전에 `npm run reset`으로 되돌릴지 정하세요.
 - 앱 주소 설정은 `lib/config.dart` 한 곳에서 합니다(에뮬레이터 `10.0.2.2`, 실기기 PC IP).
-- 앱에서 고른 **사진도 `db.json` 안에 저장됩니다.** 내 사진이 들어간 `db.json`은 커밋하지 말고 먼저 `npm run reset`을 하세요(저장한 옷 · 일정은 지워집니다).
-- 예전 `db.json`(일정 칸이 없는 것)을 쓰고 있었다면 `npm run reset`을 한 번 해야 합니다.
+- 앱에서 고른 **사진(일기의 전신 사진도)이 `db.json` 안에 저장됩니다.** 내 사진이 들어간 `db.json`은 커밋하지 말고 먼저 `npm run reset`을 하세요(저장한 옷 · 일정은 지워집니다).
+- 예전 `db.json`(일정이나 일기 칸이 없는 것)을 쓰고 있었다면 `npm run reset`을 한 번 해야 합니다.
 - 실제 개인정보(이름·전화·학번)는 `db.json`에 넣지 않습니다.

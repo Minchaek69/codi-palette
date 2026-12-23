@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 켤 때 잠깐 보이는 바탕 — 앱의 종이색과 같다 -->
+    <color name="paper">#DFE3EA</color>
+</resources>

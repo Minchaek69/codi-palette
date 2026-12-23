@@ -1,20 +1,29 @@
-// 화면의 색 · 글자 · 모양을 정하는 곳. 바탕은 거의 흰색, 글자와 버튼은 먹색 하나로 두고
-// 색은 옷과 사진에만 남긴다 → 채도가 낮아도 옷이 또렷하게 보인다.
-//   색 띠(band)    — 흰 바탕, 옷 색을 면으로
-//   옷 그림(closet) — 옅은 회색 바탕에 흰 카드, 옷 모양을 그 옷 색으로
+// 화면의 색 · 글자 · 모양을 정하는 곳. 스티커북처럼 색지 위에 오린 옷을 붙인다.
+// 색지는 탭마다 다른 저채도 색 하나, 글자와 버튼은 먹색 하나 → 옷과 사진의 색이 가장 또렷하다.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/weather.dart';
-import '../viewmodels/settings_view_model.dart';
 
-const _ink = Color(0xFF141518);
+const inkColor = Color(0xFF22252C);
 
-/// 날씨 카드 바탕 — 추우면 옅은 하늘빛, 더우면 옅은 살구빛, 비 · 눈이면 옅은 보랏빛
-List<Color> weatherTint(DayWeather w) => w.isWet
-    ? const [Color(0xFFE6E5F1), Color(0xFFF1F0F6)]
+/// 바탕 색지
+abstract final class Paper {
+  static const mist = Color(0xFFDFE3EA); // 오늘 (추운 날) · 기본
+  static const rain = Color(0xFFD9DBE4); // 비 · 눈
+  static const warm = Color(0xFFF1DFE0); // 더운 날
+  static const lilac = Color(0xFFE4DFE9); // 옷장
+  static const sage = Color(0xFFDDE4DB); // 일정
+  static const butter = Color(0xFFF0F0DC); // 쇼핑
+  static const night = Color(0xFF17181B); // 영감
+}
+
+/// 오늘 화면의 색지 — 추우면 하늘빛, 더우면 분홍빛, 비 · 눈이면 잿빛
+Color weatherPaper(DayWeather w) => w.isWet
+    ? Paper.rain
     : w.feels >= 18
-    ? const [Color(0xFFF8E9DF), Color(0xFFFAF4EC)]
-    : const [Color(0xFFDFE8F3), Color(0xFFF0F2F8)];
+    ? Paper.warm
+    : Paper.mist;
 
 /// 화면 좌우 여백 — 넓은 창에서는 내용을 가운데 640px로 모은다
 double sideOf(BuildContext context) {
@@ -22,36 +31,29 @@ double sideOf(BuildContext context) {
   return side > 16 ? side : 16;
 }
 
-ThemeData buildAppTheme(AppStyle style) {
-  final (bg, card, muted) = switch (style) {
-    AppStyle.band => (
-      Colors.white,
-      const Color(0xFFF5F5F4),
-      const Color(0xFFEAEAE9),
-    ),
-    AppStyle.closet => (
-      const Color(0xFFF2F3F5),
-      Colors.white,
-      const Color(0xFFE3E5E9),
-    ),
-  };
+/// 목록 맨 아래 여백 — 떠 있는 아래 탭에 마지막 줄이 가리지 않게
+double bottomOf(BuildContext context) =>
+    MediaQuery.paddingOf(context).bottom + 24;
 
-  final scheme = ColorScheme.fromSeed(seedColor: _ink).copyWith(
-    primary: _ink,
+ThemeData buildAppTheme() {
+  const bg = Paper.mist, card = Colors.white, muted = Color(0xFFE6E8EC);
+
+  final scheme = ColorScheme.fromSeed(seedColor: inkColor).copyWith(
+    primary: inkColor,
     onPrimary: Colors.white,
-    primaryContainer: _ink,
+    primaryContainer: inkColor,
     onPrimaryContainer: Colors.white,
     secondaryContainer: muted,
-    onSecondaryContainer: _ink,
-    surface: bg,
-    onSurface: _ink,
-    onSurfaceVariant: const Color(0xFF63666D),
+    onSecondaryContainer: inkColor,
+    surface: card,
+    onSurface: inkColor,
+    onSurfaceVariant: const Color(0xFF565B66),
     surfaceContainerLow: card,
-    surfaceContainer: bg,
-    surfaceContainerHigh: bg,
+    surfaceContainer: card,
+    surfaceContainerHigh: card,
     surfaceContainerHighest: muted,
     surfaceTint: Colors.transparent,
-    outline: const Color(0xFF8A8D94),
+    outline: const Color(0xFF7D828D),
     outlineVariant: muted,
   );
   final base = ThemeData(colorScheme: scheme, useMaterial3: true);
@@ -66,27 +68,29 @@ ThemeData buildAppTheme(AppStyle style) {
   );
   // 고른 칩은 먹색 바탕에 흰 글자
   Color onChip(Set<WidgetState> s) =>
-      s.contains(WidgetState.selected) ? Colors.white : _ink;
+      s.contains(WidgetState.selected) ? Colors.white : inkColor;
 
   return base.copyWith(
     scaffoldBackgroundColor: bg,
     textTheme: text.copyWith(
-      displaySmall: tight(text.displaySmall, 46, FontWeight.w600),
-      headlineMedium: tight(text.headlineMedium, 30, FontWeight.w700),
-      titleLarge: tight(text.titleLarge, 22, FontWeight.w700),
-      titleMedium: tight(text.titleMedium, 16, FontWeight.w600),
-      titleSmall: tight(text.titleSmall, 14, FontWeight.w600),
+      displaySmall: tight(text.displaySmall, 40, FontWeight.w800),
+      headlineMedium: tight(text.headlineMedium, 30, FontWeight.w800),
+      titleLarge: tight(text.titleLarge, 21, FontWeight.w800),
+      titleMedium: tight(text.titleMedium, 16, FontWeight.w700),
+      titleSmall: tight(text.titleSmall, 14, FontWeight.w700),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: bg,
-      foregroundColor: _ink,
+      backgroundColor: Colors.transparent, // 화면마다 다른 종이 색이 비친다
+      foregroundColor: inkColor,
+      // 바탕이 투명이라 자동으로는 흰 글자가 된다 → 밝은 종이 위 시계 · 배터리를 먹색으로
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleSpacing: 4,
-      toolbarHeight: 64,
+      toolbarHeight: 52,
       titleTextStyle: tight(
-        const TextStyle(color: _ink),
+        const TextStyle(color: inkColor),
         28,
         FontWeight.w700,
       )?.apply(fontFamily: text.titleLarge?.fontFamily),
@@ -97,18 +101,20 @@ ThemeData buildAppTheme(AppStyle style) {
       margin: const EdgeInsets.symmetric(vertical: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
-    drawerTheme: DrawerThemeData(backgroundColor: bg),
+    drawerTheme: const DrawerThemeData(backgroundColor: bg),
     dividerTheme: DividerThemeData(color: muted),
-    // 아래 탭: 알약 표시 없이 아이콘이 채워지는 것으로 지금 화면을 알린다
+    // 아래 탭: 지금 화면만 먹색 동그라미
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: bg,
+      backgroundColor: Colors.transparent,
       elevation: 0,
-      height: 66,
-      indicatorColor: Colors.transparent,
+      height: 64,
+      indicatorColor: inkColor,
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
-          size: 25,
-          color: s.contains(WidgetState.selected) ? _ink : scheme.outline,
+          size: 22,
+          color: s.contains(WidgetState.selected)
+              ? Colors.white
+              : scheme.onSurfaceVariant,
         ),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
@@ -118,16 +124,17 @@ ThemeData buildAppTheme(AppStyle style) {
               ? FontWeight.w700
               : FontWeight.w500,
           color: s.contains(WidgetState.selected)
-              ? _ink
+              ? inkColor
               : scheme.onSurfaceVariant,
         ),
       ),
     ),
     chipTheme: ChipThemeData(
       color: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? _ink : card,
+        (s) => s.contains(WidgetState.selected) ? inkColor : card,
       ),
       labelStyle: TextStyle(
+        fontFamily: text.bodyMedium?.fontFamily,
         color: WidgetStateColor.resolveWith(onChip),
         fontSize: 14,
         fontWeight: FontWeight.w500,
@@ -154,16 +161,6 @@ ThemeData buildAppTheme(AppStyle style) {
       style: OutlinedButton.styleFrom(
         shape: pill,
         side: BorderSide(color: scheme.outlineVariant, width: 1.5),
-      ),
-    ),
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: SegmentedButton.styleFrom(
-        backgroundColor: muted,
-        selectedBackgroundColor: Colors.white,
-        foregroundColor: scheme.onSurfaceVariant,
-        selectedForegroundColor: _ink,
-        side: BorderSide(color: muted, width: 3),
-        shape: pill,
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(

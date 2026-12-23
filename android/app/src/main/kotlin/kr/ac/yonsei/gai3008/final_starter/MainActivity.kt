@@ -17,10 +17,11 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 
-/** 사진 고르기 — lib/data/photo_picker_channel.dart가 부른다. 긴 변 800px JPEG로 줄여 돌려준다. */
+/** 사진 고르기 — lib/data/photo_picker_channel.dart가 부른다. JPEG로 줄여 돌려준다(긴 변은 기본 800px). */
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var photoUri: Uri? = null
+    private var maxSide = 800
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -30,6 +31,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null) // 이미 고르는 중
                     return@setMethodCallHandler
                 }
+                maxSide = call.arguments as? Int ?: 800
                 when (call.method) {
                     "camera" -> open(cameraIntent(), CAMERA, result)
                     "gallery" -> open(
@@ -38,6 +40,23 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "codi_palette/link")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "open") result.success(openLink(call.arguments as? String))
+                else result.notImplemented()
+            }
+    }
+
+    /** 상품 페이지 열기 — lib/data/link_opener_channel.dart가 부른다. https만 열고, 열었는지를 돌려준다. */
+    private fun openLink(link: String?): Boolean {
+        val uri = Uri.parse(link ?: return false)
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
     }
 
     private fun cameraIntent(): Intent {
@@ -101,14 +120,14 @@ class MainActivity : FlutterActivity() {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 // 큰 사진을 통째로 펼치지 않고 읽을 때부터 줄인다
-                decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 800))
+                decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / maxSide))
             }
         } else {
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
         }
 
     private fun shrink(bitmap: Bitmap): ByteArray {
-        val scale = minOf(1f, 800f / maxOf(bitmap.width, bitmap.height))
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
         val small = Bitmap.createScaledBitmap(
             bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true
         )

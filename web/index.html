@@ -20,6 +20,10 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="옷장을 만들고 날씨와 일정에 맞춰 코디를 추천하는 앱 (GAI3008 기말)">
 
+  <meta name="theme-color" content="#DFE3EA">
+  <!-- 앱이 뜨기 전에도 흰 화면 대신 종이색을 보여 준다 -->
+  <style>body { background: #DFE3EA; }</style>
+
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -34,8 +38,8 @@
 </head>
 <body>
   <script>
-    // 사진 고르기 (lib/data/photo_picker_web.dart가 부른다): 긴 변 800px JPEG로 줄여 돌려준다
-    window.codiPickPhoto = (camera) => new Promise((resolve, reject) => {
+    // 사진 고르기 (lib/data/photo_picker_web.dart가 부른다): 긴 변 maxSide px JPEG로 줄여 돌려준다
+    window.codiPickPhoto = (camera, maxSide = 800) => new Promise((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = 'image/*';
@@ -44,7 +48,7 @@
       input.onchange = async () => {
         try {
           const bitmap = await createImageBitmap(input.files[0]);
-          const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+          const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(bitmap.width * scale);
           canvas.height = Math.round(bitmap.height * scale);
@@ -59,6 +63,16 @@
       };
       input.click();
     });
+
+    // 상품 페이지를 새 탭으로 (lib/data/link_opener_web.dart가 부른다). 팝업이 막히면 false.
+    // 'noopener' 옵션은 막혔는지 알려 주지 않아, 빈 탭의 opener를 끊은 뒤에 주소를 연다
+    window.codiOpenLink = (url) => {
+      const tab = window.open('', '_blank');
+      if (!tab) return false;
+      tab.opener = null;
+      tab.location.replace(url);
+      return true;
+    };
   </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.

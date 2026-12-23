@@ -3,8 +3,10 @@ import 'dart:math';
 
 import 'package:codi_palette/logic/inspire.dart';
 import 'package:codi_palette/logic/outfit.dart';
+import 'package:codi_palette/logic/recommend_blocks.dart';
 import 'package:codi_palette/logic/shopping.dart';
 import 'package:codi_palette/models/item.dart';
+import 'package:codi_palette/models/plan.dart';
 import 'package:codi_palette/models/weather.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,7 +41,8 @@ void main() {
     final thin = [item('플라워 원피스', '원피스', warmth: 1), shoes];
     final w = sky(22, 14);
     expect(says(knit, w), contains('오늘 기온에 맞는 두께예요'));
-    expect(says(thin, w), contains('오늘 기온에는 얇아요: 플라워 원피스'));
+    expect(says(thin, w), contains('오늘 기온에 맞는 두께예요')); // 한 겹이 딱 좋은 날
+    expect(says(thin, sky(17, 10)), contains('오늘 기온에는 얇아요: 플라워 원피스'));
   });
 
   test('평소 분위기는 그 분위기의 옷이 하나라도 있을 때만 이어진다고 한다', () {
@@ -69,6 +72,109 @@ void main() {
     expect(says(on(3, 1), sky(-4, -11)), contains('오늘 기온에는 얇아요: 신발'));
     expect(says(on(1, 3), sky(33, 25)), contains('오늘 기온에는 더울 수 있어요: 신발'));
     expect(says(on(1, 2), sky(33, 25)), contains('오늘 기온에 맞는 두께예요'));
+  });
+
+  group('없는 옷도 추천', () {
+    Item fresh(String name, String category, {int warmth = 2}) =>
+        item(name, category, warmth: warmth, owned: false);
+    final mine = [
+      item('코트', '아우터', warmth: 3),
+      item('니트', '상의', warmth: 3),
+      item('셔츠', '상의', warmth: 1),
+      item('슬랙스', '하의'),
+      item('로퍼', '신발'),
+    ];
+    final others = [
+      for (final c in ['아우터', '상의', '하의', '원피스', '신발'])
+        for (var n = 0; n < 4; n++) fresh('새 $c $n', c, warmth: 1 + n % 3),
+    ];
+
+    test('무작위 옷장 200개: 새 옷은 한 벌, 또는 내 옷이 없는 자리에만', () {
+      final rnd = Random(3);
+      for (var n = 0; n < 200; n++) {
+        final closet = [
+          for (final i in mine)
+            if (rnd.nextBool()) i,
+          if (rnd.nextInt(4) == 0) item('내 원피스', '원피스'),
+        ];
+        if (closet.isEmpty) continue;
+        final options = blockOptions([...closet, ...others]);
+        final bare = [
+          for (final s in BlockSlot.values)
+            if (!options[s]!.any((i) => i?.owned ?? false)) s,
+        ];
+        final low = rnd.nextInt(40) - 12.0;
+        final ideas = recommendBlocks(
+          options: options,
+          current: const {},
+          locked: const {},
+          weather: sky(low + 8, low),
+          look: '단정',
+        );
+        expect(ideas, isNotEmpty, reason: '$n');
+        for (final i in ideas) {
+          final fresh = outfitOf(i.blocks).where((i) => !i.owned).length;
+          expect(fresh, lessThanOrEqualTo(max(1, bare.length)), reason: '$n');
+        }
+      }
+    });
+
+    test('이미 위시로 담은 도감 옷은 두 번 나오지 않는다', () {
+      const dream = Item(
+        id: 'catalog-a',
+        name: '카키 블루종',
+        category: '아우터',
+        image: 'asset:a',
+        owned: false,
+      );
+      List<Item> pool(IdeaSource s, List<Item> wishes) =>
+          ideaItems(s, closet: mine, wishes: wishes, catalog: const [dream]);
+      expect(pool(IdeaSource.mine, [others.first]), mine);
+      expect(pool(IdeaSource.wishes, [others.first]), hasLength(6));
+      expect(pool(IdeaSource.catalog, const []), contains(dream));
+      final saved = dream.copyWith(id: '9');
+      expect(pool(IdeaSource.catalog, [saved]), isNot(contains(dream)));
+      expect(pool(IdeaSource.catalog, [saved]), contains(saved));
+    });
+
+    test('평소 스타일은 가진 옷만 센다', () {
+      final day = DateTime(2026, 12, 20);
+      final p = recentStyle(
+        [
+          Plan(id: '1', title: '', date: day, outfit: const ['로퍼', '새것']),
+        ],
+        [item('로퍼', '신발'), item('새것', '신발', look: '운동', owned: false)],
+        day,
+      );
+      expect(p.counts.keys, ['로퍼']);
+    });
+  });
+
+  group('블록에 놓기', () {
+    final shirt = item('셔츠', '상의'), knit = item('니트', '상의');
+    final dress = item('원피스', '원피스'), coat = item('코트', '아우터');
+    final denim = item('데님', '하의'), slacks = item('슬랙스', '하의');
+    final options = blockOptions([shirt, knit, dress, coat, denim, slacks]);
+    final ideas = <Blocks>[
+      {BlockSlot.outer: null, BlockSlot.top: dress, BlockSlot.bottom: null},
+      {BlockSlot.outer: coat, BlockSlot.top: knit, BlockSlot.bottom: slacks},
+    ];
+
+    test('고르지 않은 자리는 가장 좋은 추천을 따르고, 빼기로 한 겉옷은 비운다', () {
+      final b = placeBlocks(options, {}, ideas: ideas);
+      expect(b[BlockSlot.outer], isNull);
+      expect(b[BlockSlot.top], dress);
+      expect(b[BlockSlot.bottom], slacks); // 원피스에 가려진 자리도 다음 추천의 옷으로
+    });
+
+    test('손으로 고른 자리는 그대로 두고, 지워진 옷이면 추천을 따른다', () {
+      final b = placeBlocks(options, {
+        BlockSlot.top: shirt,
+        BlockSlot.bottom: item('지운 바지', '하의'),
+      }, ideas: ideas);
+      expect(b[BlockSlot.top], shirt);
+      expect(b[BlockSlot.bottom], slacks);
+    });
   });
 
   test('얇은 운동복 차림은 움직일 때를 기준으로 본다', () {

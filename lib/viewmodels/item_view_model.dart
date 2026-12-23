@@ -1,15 +1,17 @@
 // ViewModel — 화면 여러 개가 같이 보는 상태(SSOT). 화면은 읽기만, 바꾸기는 여기 메서드로.
 //   목록 화면 : itemsFuture(4상태) · isInPalette
-//   상세 화면 : isInPalette · togglePalette  → 목록 하트 · 내 코디에도 바로 반영 (Provider 공유)
+//   상세 화면 : isInPalette · togglePalette · setWearDay → 목록 · 오늘에도 바로 반영 (Provider 공유)
 //   폼 화면   : save → 서버 쓰기 후 load()로 목록 갱신
-//   내 코디   : paletteItems (하트로 담은 옷만)
+//   최애      : paletteItems (하트를 누른 옷만)
 import 'package:flutter/foundation.dart';
 
 import '../config.dart';
 import '../data/item_repository.dart';
 import '../data/photo_color.dart';
+import '../data/photo_sticker.dart';
 import '../data/pin_repository.dart';
 import '../models/item.dart';
+import '../models/plan.dart' show dayKey;
 
 /// 로딩·오류·빈 상태를 일부러 보기 위한 데모 스위치
 enum DemoState {
@@ -33,6 +35,7 @@ class ItemViewModel extends ChangeNotifier {
     DemoState? demoState,
     PinRepository? pins,
     this.readColor = mainColorOf,
+    this.cutOut = makeSticker,
   }) : _pins = pins ?? PinRepository(),
        _demoState = demoState ?? DemoState.fromName(demoStateFromDefine) {
     load();
@@ -43,6 +46,9 @@ class ItemViewModel extends ChangeNotifier {
 
   /// 사진 → 옷의 대표 색 '#RRGGBB' (못 읽으면 null). 테스트에서는 가짜로 바꾼다
   final Future<String?> Function(String image) readColor;
+
+  /// 사진 → 옷만 오린 스티커 (깔끔하게 못 오리면 null). 테스트에서는 가짜로 바꾼다
+  final Future<String?> Function(String image) cutOut;
 
   /// 붙여 넣은 링크(Pinterest 핀 · 상품 페이지 · 이미지 주소) → 사진 · 이름 · 색
   Future<LinkPhoto> resolveLink(String link) => _pins.resolve(link);
@@ -61,8 +67,13 @@ class ItemViewModel extends ChangeNotifier {
   List<Item> _wishes = const [];
   List<Item> get wishes => List.unmodifiable(_wishes);
 
+  /// 지금 알고 있는 가장 새 값 (내 옷 · 위시). 없으면 null
+  Item? itemOf(String id) =>
+      _lastLoaded.followedBy(_wishes).where((i) => i.id == id).firstOrNull;
+
   /// 서버에서 다시 읽기 (처음 · 다시 시도 · 저장 후)
   void load() {
+    _touched.clear();
     // ignore: 오류는 화면(FutureBuilder)이 보여 준다. 보기 전에 새 요청으로 바뀌어도 앱이 멈추지 않게
     _itemsFuture = _fetchWithDemo(++_loadId)..ignore();
     notifyListeners();
@@ -84,8 +95,9 @@ class ItemViewModel extends ChangeNotifier {
       case DemoState.normal:
         break;
     }
-    final all = await _repo.fetchAll();
+    final read = await _repo.fetchAll();
     if (id != _loadId) return _itemsFuture; // 그사이 새로 요청했으면 그 결과를 쓴다
+    final all = [for (final c in read) _keepMine(c)];
     _wishes = all.where((c) => !c.owned).toList();
     _lastLoaded = all.where((c) => c.owned).toList();
     notifyListeners(); // 오늘 · 쇼핑 화면의 추천도 새 옷장으로 다시 계산된다
@@ -100,31 +112,104 @@ class ItemViewModel extends ChangeNotifier {
     load();
   }
 
-  // ── 내 코디(하트로 담은 옷) — 메모리에만 둔다 ──
-  final Set<String> _palette = {};
-  bool isInPalette(String id) => _palette.contains(id);
-  int get paletteCount => _palette.length;
+  // ── 최애 · 입을 날 — 화면을 먼저 바꾸고 서버에 PATCH한다. 실패하면 되돌린다 ──
+  bool isInPalette(String id) => itemOf(id)?.favorite ?? false;
+  int get paletteCount => paletteItems.length;
 
-  /// 코디에 담긴 옷만 (내 코디 · 오늘 화면이 쓴다)
-  List<Item> get paletteItems =>
-      _lastLoaded.where((c) => _palette.contains(c.id)).toList();
+  /// 최애만 (최애 화면 · 오늘 화면이 쓴다)
+  List<Item> get paletteItems => _lastLoaded.where((c) => c.favorite).toList();
 
-  void togglePalette(String id) {
-    if (!_palette.remove(id)) _palette.add(id);
-    notifyListeners(); // 이 한 줄로 목록 · 상세 · 내 코디 화면이 함께 다시 그려진다
+  /// 하트를 켜고 끈다. 저장하지 못했으면 false (화면은 이미 되돌아가 있다)
+  Future<bool> togglePalette(String id) =>
+      _change(id, (i) => i.copyWith(favorite: !i.favorite));
+
+  /// 이 옷을 [day]에 입기로 하거나([on]) 그만둔다. 지난 날은 이때 조용히 지운다
+  Future<bool> setWearDay(
+    String id,
+    DateTime day, {
+    required bool on,
+    required DateTime today,
+  }) => _change(id, (i) {
+    final key = dayKey(day);
+    return i.copyWith(
+      wearOn: [
+        // 'yyyy-MM-dd'라 글자 순서가 곧 날짜 순서다
+        for (final d in i.wearOn)
+          if (d != key && d.compareTo(dayKey(today)) >= 0) d,
+        if (on) key,
+      ],
+    );
+  });
+
+  final _writes = <String, Future<bool>>{}; // 옷마다 보내는 중인 PATCH
+  final _stored = <String, Item>{}; // 서버에 마지막으로 저장된 값 (되돌릴 때 쓴다)
+  final _touched = <String>{}; // 이번 읽기를 시작한 뒤에 바꾼 옷
+
+  Future<bool> _change(String id, Item Function(Item) change) {
+    final now = itemOf(id);
+    if (now == null) return Future.value(false);
+    _stored.putIfAbsent(id, () => now);
+    _touched.add(id);
+    _put(change(now)); // 이 한 줄로 목록 · 상세 · 최애 화면이 함께 다시 그려진다
+    // 보내는 중에 또 누르면 새로 보내지 않는다. 앞의 것이 끝나면 마지막 상태를 이어서 보낸다
+    return _writes[id] ??= _push(id);
+  }
+
+  Future<bool> _push(String id) async {
+    await null; // _writes에 적힌 다음부터 시작한다
+    try {
+      while (true) {
+        final want = itemOf(id);
+        if (want == null || _same(want, _stored[id]!)) return true;
+        await _repo.update(want);
+        _stored[id] = want;
+      }
+    } catch (_) {
+      final (now, old) = (itemOf(id), _stored[id]!);
+      if (now != null) {
+        _put(now.copyWith(favorite: old.favorite, wearOn: old.wearOn));
+      }
+      return false;
+    } finally {
+      _writes.remove(id);
+      _stored.remove(id);
+    }
+  }
+
+  static bool _same(Item a, Item b) =>
+      a.favorite == b.favorite && listEquals(a.wearOn, b.wearOn);
+
+  /// 읽는 사이에 바꾼 하트 · 입을 날은, 늦게 온 옛 값으로 덮지 않는다
+  Item _keepMine(Item read) {
+    if (!_touched.contains(read.id) && !_writes.containsKey(read.id)) {
+      return read;
+    }
+    final mine = itemOf(read.id);
+    return read.copyWith(favorite: mine?.favorite, wearOn: mine?.wearOn);
+  }
+
+  /// 목록을 다시 읽지 않고 한 벌만 바꿔 넣는다 (화면이 깜빡이지 않는다)
+  void _put(Item item) {
+    List<Item> swap(List<Item> list) => [
+      for (final c in list) c.id == item.id && c.owned == item.owned ? item : c,
+    ];
+    _lastLoaded = swap(_lastLoaded);
+    _wishes = swap(_wishes);
+    notifyListeners();
   }
 
   // ── 쓰기 (POST 새로 만들기 / PATCH 고치기) ──
   /// async/await: 서버 응답을 기다린 뒤 목록을 다시 읽는다.
   Future<Item> save(Item card, {required bool isNew}) async {
+    await _writes[card.id]; // 보내던 하트가 뒤늦게 닿아 이 저장을 덮지 않게
     final saved = isNew ? await _repo.create(card) : await _repo.update(card);
+    if (!isNew) _put(saved);
     load();
     return saved;
   }
 
   Future<void> delete(String id) async {
     await _repo.delete(id);
-    _palette.remove(id);
     load();
   }
 

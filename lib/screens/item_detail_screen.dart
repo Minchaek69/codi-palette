@@ -1,19 +1,35 @@
-// 옷 상세 — 목록과 같은 ItemViewModel을 본다(코디 공유) + 수정 · 삭제 + Hero 전환
+// 옷 상세 — 목록과 같은 ItemViewModel을 본다(하트 공유) + 수정 · 삭제 + Hero 전환
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../logic/color_kin.dart';
 import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
-import '../viewmodels/settings_view_model.dart';
 import '../widgets/ai_suggestion_card.dart';
 import '../widgets/app_style.dart';
-import '../widgets/color_match.dart';
+import '../widgets/collage.dart';
 import '../widgets/garment.dart';
 import '../widgets/motion.dart';
+import '../widgets/paper_bits.dart';
+import '../widgets/sticker_size.dart';
+import '../widgets/wear_when_sheet.dart';
 import 'item_form_screen.dart';
 
-/// StatefulWidget: 수정 후 돌아오면 이 화면 안의 _card를 setState로 바꾼다.
-/// (앱 전체가 같이 봐야 하는 코디는 Provider, 이 화면만 쓰는 값은 setState)
+/// 하트를 켜고 끈다. 저장하지 못해 되돌아갔으면 알려 준다 (목록 · 상세 · 최애 화면이 같이 쓴다)
+Future<void> toggleFavorite(BuildContext context, Item item) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (await context.read<ItemViewModel>().togglePalette(item.id)) return;
+  messenger
+    ..clearSnackBars() // 빨리 여러 번 눌러도 안내는 하나만
+    ..showSnackBar(
+      const SnackBar(content: Text('최애를 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.')),
+    );
+}
+
+/// StatefulWidget: 수정 후 돌아오면 이 화면 안의 _saved를 setState로 바꾼다.
+/// (앱 전체가 같이 봐야 하는 하트는 Provider, 이 화면만 쓰는 값은 setState)
 class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({super.key, required this.card});
 
@@ -24,15 +40,18 @@ class ItemDetailScreen extends StatefulWidget {
 }
 
 class _ItemDetailScreenState extends State<ItemDetailScreen> {
-  late Item _card = widget.card;
+  late Item _saved = widget.card;
   bool _deleting = false;
+
+  /// 목록에 있으면 그 값(하트 · 입을 날이 늘 최신), 없으면 받아 온 값
+  Item get _card => context.read<ItemViewModel>().itemOf(_saved.id) ?? _saved;
 
   Future<void> _edit() async {
     // await: 폼 화면이 닫히며 돌려준 값(저장된 아이템)을 기다린다
     final saved = await Navigator.of(
       context,
     ).push<Item>(motionRoute(context, ItemFormScreen(initial: _card)));
-    if (saved != null && mounted) setState(() => _card = saved);
+    if (saved != null && mounted) setState(() => _saved = saved);
   }
 
   Future<void> _delete() async {
@@ -73,19 +92,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<ItemViewModel>();
-    final inPalette = vm.isInPalette(_card.id);
-
+    final liked = vm.isInPalette(_card.id);
+    final text = Theme.of(context).textTheme;
+    final side = sideOf(context);
     // 지우는 중에 뒤로 가면 응답이 온 뒤 다른 화면까지 닫히므로, 끝날 때까지 막는다
     return PopScope(
       canPop: !_deleting,
       child: Scaffold(
+        backgroundColor: tintPaper(_card.swatch),
         appBar: AppBar(
           actions: [
-            IconButton(
-              tooltip: '수정',
-              icon: const Icon(Icons.edit),
-              onPressed: _deleting ? null : _edit,
-            ),
             IconButton(
               tooltip: '삭제',
               icon: const Icon(Icons.delete_outline),
@@ -94,132 +110,164 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             const SizedBox(width: 8),
           ],
         ),
-        body: ListView(
-          padding: EdgeInsets.fromLTRB(sideOf(context), 4, sideOf(context), 32),
-          children: [
-            // 왜 움직이나: 목록에서 누른 그 옷이 이 화면의 큰 그림이 됐다는 맥락을 잇는다.
-            // (Reduce Motion이면 motionRoute의 전환 시간이 0이라 날아가지 않고 바로 바뀐다)
-            _ItemHeader(card: _card),
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (!_card.owned) const Chip(label: Text('살까 고민 중')),
-                Chip(label: Text('두께 · ${warmthLabels[_card.warmth]}')),
-                Chip(label: Text('분위기 · ${_card.look}')),
+        body: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(side, 0, side, bottomOf(context)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BigTitle(_card.name, maxLines: 3),
+              const SizedBox(height: 8),
+              _Facts(_card),
+              Measured([_card], builder: (context) => _Hero(_card)),
+              if (_card.note.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  _card.note,
+                  style: text.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ],
-            ),
-            if (_card.note.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(_card.note),
-            ],
-            // 아직 사지 않은 후보는 코디에 담을 수 없다
-            if (_card.owned) ...[
               const SizedBox(height: 24),
-              FilledButton.icon(
-                // 여기서 누르면 목록의 하트와 상단 코디 숫자도 같이 바뀐다
-                onPressed: _deleting ? null : () => vm.togglePalette(_card.id),
-                icon: Icon(inPalette ? Icons.favorite : Icons.favorite_border),
-                label: Text(inPalette ? '코디에서 빼기' : '코디에 담기'),
+              Row(
+                children: [
+                  // 아직 사지 않은 위시는 최애로 담을 수 없다
+                  if (_card.owned) ...[
+                    Expanded(
+                      child: FilledButton.icon(
+                        // 여기서 누르면 목록의 하트와 위쪽 하트 숫자도 같이 바뀐다
+                        onPressed: _deleting
+                            ? null
+                            : () => toggleFavorite(context, _card),
+                        icon: Icon(
+                          liked ? Icons.favorite : Icons.favorite_border,
+                        ),
+                        label: Text(liked ? '최애 빼기' : '최애로 담기'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  RoundButton(
+                    tooltip: '수정',
+                    icon: Icons.edit,
+                    onPressed: _deleting ? null : _edit,
+                  ),
+                ],
               ),
+              if (_card.owned) ...[
+                const SizedBox(height: 10),
+                WearDays(_card, enabled: !_deleting),
+              ],
+              const SizedBox(height: 40),
+              _NearbyColors(card: _card),
+              AiSuggestionCard(card: _card),
             ],
-            const SizedBox(height: 24),
-            _NearbyColors(card: _card),
-            const SizedBox(height: 16),
-            AiSuggestionCard(card: _card),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// 상세 위쪽 큰 그림 — 색 띠면 색면 전체, 옷장이면 카드 위의 옷
-class _ItemHeader extends StatelessWidget {
-  const _ItemHeader({required this.card});
+/// 색 이름 · 종류 · 품번 — 색은 작은 점으로 함께 보여 준다
+class _Facts extends StatelessWidget {
+  const _Facts(this.card);
 
   final Item card;
 
   @override
-  Widget build(BuildContext context) {
-    final band = context.watch<SettingsViewModel>().style == AppStyle.band;
-    final theme = Theme.of(context);
-    final radius = BorderRadius.circular(32);
-    final fg = band ? onSwatch(card.swatch) : theme.colorScheme.onSurface;
-    final tag = 'color-swatch-${card.id}';
-
-    return SizedBox(
-      height: 300,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (band)
-            Hero(
-              tag: tag,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: card.swatch,
-                  borderRadius: radius,
-                  border: swatchBorder,
-                ),
-              ),
-            )
-          else
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.cardTheme.color,
-                borderRadius: radius,
-              ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  card.image.isEmpty ? 24 : 12,
-                  card.image.isEmpty ? 24 : 12,
-                  card.image.isEmpty ? 24 : 12,
-                  100,
-                ),
-                child: Hero(tag: tag, child: ItemPicture(card, radius: 22)),
-              ),
-            ),
-          if (band && card.image.isNotEmpty)
-            Positioned(
-              top: 16,
-              right: 16,
-              width: 150,
-              height: 180,
-              child: ItemPicture(card, radius: 22),
-            ),
-          Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  card.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineMedium?.copyWith(color: fg),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    card.category,
-                    if (card.code.isNotEmpty) card.code,
-                    card.hex.toUpperCase(),
-                  ].join(' · '),
-                  style: theme.textTheme.bodyMedium?.copyWith(color: fg),
-                ),
-              ],
-            ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      const SizedBox(width: 4),
+      Tooltip(
+        message: card.hex.toUpperCase(),
+        excludeFromSemantics: true,
+        child: Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            color: card.swatch,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2.5),
           ),
-        ],
+        ),
       ),
-    );
-  }
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          [
+            colorNameOfItem(card),
+            card.category,
+            if (card.code.isNotEmpty) card.code,
+          ].join(' · '),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+      ),
+    ],
+  );
 }
 
-/// 이 색과 가까운 내 옷 3벌 — 목록(Provider)을 기준으로 색 거리로 찾는다.
+/// 큰 스티커와, 그 가장자리에 비뚤게 붙인 이름표
+class _Hero extends StatelessWidget {
+  const _Hero(this.card);
+
+  final Item card;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      // 낮은 화면에서도 '최애로 담기'까지 한눈에 보이게 화면 높이의 절반까지만
+      final ratio = stickerRatio(card);
+      final height = math.min(
+        box.maxWidth * 0.94 * ratio,
+        MediaQuery.sizeOf(context).height / 2,
+      );
+      final width = height / ratio;
+      final edge = (box.maxWidth - width) / 2; // 스티커 옆에 남는 자리
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            // 왜 움직이나: 목록에서 누른 그 스티커가 이 화면의 큰 스티커가 됐다는 맥락을 잇는다.
+            // (Reduce Motion이면 motionRoute의 전환 시간이 0이라 날아가지 않고 바로 바뀐다)
+            SizedBox(
+              width: width,
+              height: height,
+              child: Hero(
+                tag: 'item-${card.id}',
+                child: Tilted(-5, child: ItemPicture(card, radius: 24)),
+              ),
+            ),
+            Positioned(
+              right: math.max(0, edge - 52),
+              top: height * 0.3,
+              child: StickerTag(
+                '두께 · ${warmthLabels[card.warmth]}',
+                tilt: 7,
+                light: true,
+              ),
+            ),
+            Positioned(
+              left: math.max(0, edge - 52),
+              bottom: height * 0.04,
+              child: StickerTag('분위기 · ${card.look}', tilt: -6, light: true),
+            ),
+            if (!card.owned)
+              Positioned(
+                left: math.max(0, edge - 52),
+                top: height * 0.02,
+                child: const StickerTag('위시', tilt: -8),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// 이 색과 가까운 내 옷 — 정말 비슷한 것만, 숫자 대신 말로 알려 준다
 class _NearbyColors extends StatelessWidget {
   const _NearbyColors({required this.card});
 
@@ -227,44 +275,61 @@ class _NearbyColors extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final catalog = context.watch<ItemViewModel>().lastLoaded;
-    final matches = nearestColors(
+    final closet = context.watch<ItemViewModel>().lastLoaded;
+    final text = Theme.of(context).textTheme;
+    if (closet.every((i) => i.id == card.id)) return const SizedBox.shrink();
+    final matches = closestColors(
       card.swatch,
-      catalog,
-      topN: 3,
-      excludeId: card.id,
+      closet,
+      within: closeGap,
+      except: {card.id},
     );
-    if (matches.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('이 색과 가까운 내 옷', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final m in matches)
-              Expanded(
-                child: Column(
-                  children: [
-                    ItemThumb(m.card, size: 72),
-                    const SizedBox(height: 4),
-                    Text(
-                      m.card.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    Text(
-                      '${m.similarity}%',
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  ],
+        Text('이 색과 가까운 내 옷', style: text.titleLarge),
+        const SizedBox(height: 6),
+        if (matches.isEmpty)
+          const Text('비슷한 색은 아직 없어요.')
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (n, m) in matches.indexed)
+                Expanded(
+                  child: Column(
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 1,
+                        child: Tilted(
+                          const [-6.0, 4.0, -3.0][n],
+                          child: ItemPicture(m.item),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: NameText(
+                          m.item.name,
+                          maxLines: 3,
+                          textAlign: TextAlign.center,
+                          style: text.titleSmall,
+                        ),
+                      ),
+                      Text(
+                        kinWord(m.gap)!,
+                        textAlign: TextAlign.center,
+                        style: text.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-          ],
-        ),
+              // 한두 벌뿐이면 왼쪽에 모아 둔다
+              for (var n = matches.length; n < 3; n++)
+                const Expanded(child: SizedBox.shrink()),
+            ],
+          ),
+        const SizedBox(height: 32),
       ],
     );
   }

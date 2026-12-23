@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'small_closet.dart';
 
 import 'package:codi_palette/data/item_repository.dart';
 import 'package:codi_palette/data/look_repository.dart';
@@ -120,7 +121,7 @@ void main() {
         final plans = HttpPlanRepository(client: client);
         final looks = HttpLookRepository(client: client);
         expect(items.fetchAll(), throwsServer);
-        expect(items.update(demoItems.first), throwsServer);
+        expect(items.update(smallCloset.first), throwsServer);
         expect(items.delete('1'), throwsServer);
         expect(plans.fetchAll(), throwsServer);
         expect(plans.delete('1'), throwsServer);
@@ -137,7 +138,7 @@ void main() {
         throwsFormatException,
       );
       expect(
-        HttpItemRepository(client: always({})).create(demoItems.first),
+        HttpItemRepository(client: always({})).create(smallCloset.first),
         throwsFormatException,
       );
     });
@@ -190,7 +191,7 @@ void main() {
       final items = HttpItemRepository(client: client);
       final photo = 'data:image/jpeg;base64,${'A' * 3000000}';
       final saved = await items.create(
-        demoItems.first.copyWith(image: photo, owned: false),
+        smallCloset.first.copyWith(image: photo, owned: false),
       );
       expect(saved.id, '7');
       expect(saved.image.length, photo.length);
@@ -237,7 +238,7 @@ void main() {
         }),
       );
       await Future.wait([
-        for (var i = 0; i < 50; i++) repo.create(demoItems.first),
+        for (var i = 0; i < 50; i++) repo.create(smallCloset.first),
       ]);
       expect(ids.toSet(), hasLength(50));
       expect(ids.every((i) => i > 1000 && i < 9007199254740991), isTrue);
@@ -300,6 +301,32 @@ void main() {
       expect(days.first.isSnow, isTrue);
       expect(days.first.rainChance, 80);
       expect((days.last.code, days.last.rainChance, days.last.wind), (3, 0, 0));
+      // 체감 온도가 없는 옛 응답도 읽는다
+      expect(days.first.feelsHigh, isNull);
+      expect(days.first.gusts, isNull);
+      expect(days.first.feels, closeTo(2.47, 0.01));
+    });
+
+    test('체감 온도와 바람(km/h)을 읽는다', () {
+      final d = OpenMeteoRepository.parse({
+        'daily': {
+          'time': ['2026-12-26'],
+          'temperature_2m_max': [-6.2],
+          'temperature_2m_min': [-13.6],
+          'apparent_temperature_max': [-12.6],
+          'apparent_temperature_min': [-18.7],
+          'wind_speed_10m_max': [16.0],
+          'wind_gusts_10m_max': [42.1],
+        },
+      }).single;
+      expect(
+        (d.feelsHigh, d.feelsLow, d.wind, d.gusts),
+        (-12.6, -18.7, 16, 42.1),
+      );
+      // 체감 평균은 -14.6도. 바람이 약한 만큼(1.8도) 되돌려 본다
+      expect(d.feels, closeTo(-12.83, 0.01));
+      expect(d.isWindy, isFalse);
+      expect(d.dayTemp, '낮 체감 -13°');
     });
 
     test('쓸 수 없는 응답은 오류', () async {
@@ -347,11 +374,19 @@ void main() {
         'timezone',
         'forecast_days',
       });
+      expect(
+        asked.queryParameters['daily']!.split(','),
+        containsAll([
+          'apparent_temperature_max',
+          'apparent_temperature_min',
+          'wind_gusts_10m_max',
+        ]),
+      );
     });
   });
 
   test('날씨 코드마다 이름 · 아이콘 · 젖는 날', () {
-    DayWeather day(int code, {int rain = 0, double wind = 0}) => DayWeather(
+    DayWeather day(int code, {int? rain, double wind = 0}) => DayWeather(
       date: DateTime(2026),
       code: code,
       high: 9,
@@ -386,8 +421,86 @@ void main() {
     });
     expect(day(3, rain: 60).isWet, isTrue);
     expect(day(3, rain: 59).isWet, isFalse);
+    // 이슬비는 확률이 낮으면 비 오는 날로 보지 않는다. 확률을 모르면 챙긴다
+    for (final (rain, wet) in [
+      (null, true),
+      (0, false),
+      (9, false),
+      (30, true),
+    ]) {
+      final d = day(51, rain: rain);
+      expect((d.isWet, d.label == '이슬비'), (wet, wet), reason: '$rain');
+      expect(d.icon == Icons.umbrella_outlined, wet);
+    }
+    expect(day(61, rain: 9).isWet, isTrue); // 비 예보는 그대로 믿는다
+    expect(day(51).rainChance, 0);
     expect(day(0).feels, 6);
     expect(day(0, wind: 25).feels, 4);
+  });
+
+  test('체감 온도와 바람: 두 번 빼지 않고, 예보가 있을 때만 말한다', () {
+    DayWeather day({
+      double wind = 0,
+      double? gusts,
+      double? high,
+      double? low,
+      bool forecast = true,
+    }) => DayWeather(
+      date: DateTime(2026),
+      code: 0,
+      high: 9,
+      low: 0,
+      wind: wind,
+      gusts: gusts,
+      feelsHigh: high,
+      feelsLow: low,
+      isForecast: forecast,
+    );
+    // 서버의 체감 온도에는 바람이 이미 들어 있다
+    expect(day(high: 5, low: -4, wind: 25).feels, 2);
+    expect(day(high: 5, low: -4, wind: 60).feels, 2);
+    // 바람이 없어도 체감은 2도쯤 낮게 나온다 → 그만큼 되돌린다. 원래 기온보다 높이지는 않는다
+    expect(day(high: 5, low: -4).feels, 4);
+    expect(day(high: 5, low: -4, wind: 20).feels, 3);
+    expect(day(high: 8, low: -1).feels, 6);
+    // 더운 날의 체감(습도)은 그대로 쓴다
+    expect(day(high: 12, low: 3).feels, 9);
+    // 하나만 있으면 쓰지 않는다
+    expect(day(high: 5).feels, 6);
+    // 체감이 없으면 바람만큼 조금씩 낮춘다 (약한 바람은 그대로, 많아야 4도)
+    expect(day(wind: 10).feels, 6);
+    expect(day(wind: 17.5).feels, 5);
+    expect(day(wind: 90).feels, 2);
+
+    expect(day(wind: 24.9).isWindy, isFalse);
+    expect(day(wind: 25).isWindy, isTrue);
+    expect(day(wind: 90, forecast: false).isWindy, isFalse);
+    expect(
+      (day(wind: 25).windText, day(wind: 25).windWord),
+      ('최대 7m/s', '바람이 조금 세요'),
+    );
+    expect(
+      (day(wind: 33).windText, day(wind: 33).windWord),
+      ('최대 9m/s', '바람이 세요'),
+    );
+    // 평소엔 잔잔해도 돌풍이 센 날
+    expect(day(wind: 12, gusts: 49).isWindy, isFalse);
+    expect(day(wind: 12, gusts: 54).isWindy, isTrue);
+    expect(day(wind: 12, gusts: 54).windText, '순간 15m/s');
+    // 평균도 센 날의 돌풍을 숨기지 않는다
+    for (final (wind, gusts, text) in [
+      (26.0, 80.0, '순간 22m/s'),
+      (30.0, 75.0, '순간 21m/s'),
+      (33.0, 60.0, '순간 17m/s'),
+    ]) {
+      final d = day(wind: wind, gusts: gusts);
+      expect((d.windWord, d.windText), ('바람이 세요', text));
+    }
+
+    expect(day().dayTemp, '낮 9°');
+    expect(day(high: 8.2, low: 0).dayTemp, '낮 9°'); // 비슷하면 체감을 따로 말하지 않는다
+    expect(day(high: -0.4, low: -6).dayTemp, '낮 체감 0°');
+    expect(day(forecast: false).dayTemp, '평년 낮 9°');
   });
 
   test('평년 기온: 열두 달 모두 예보가 아니라고 표시한다', () {
@@ -531,7 +644,7 @@ void main() {
       final vm = SettingsViewModel(odd);
       odd.answer.complete({'style': 3, 'homeCity': '화성'});
       await pumpEventQueue();
-      expect((vm.style, vm.homeCity.name), (AppStyle.band, '서울'));
+      expect((vm.style, vm.homeCity.name), (AppStyle.closet, '서울'));
 
       final late = SlowProfile();
       SettingsViewModel(late).dispose();

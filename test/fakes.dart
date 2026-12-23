@@ -1,4 +1,5 @@
 // 가짜 Repository — 서버 없이 테스트하기 위해 메모리 목록으로 흉내 낸다.
+import 'package:codi_palette/data/diary_repository.dart';
 import 'package:codi_palette/data/item_repository.dart';
 import 'package:codi_palette/data/look_repository.dart';
 import 'package:codi_palette/data/plan_repository.dart';
@@ -106,6 +107,7 @@ AppRoot testApp({
   PlanRepository? planRepository,
   LookRepository? looks,
   ProfileRepository? profile,
+  DiaryRepository? diary,
   WeatherRepository? weather,
   DemoState? demoState,
   int tab = HomeTab.closet,
@@ -114,6 +116,7 @@ AppRoot testApp({
   plans: planRepository ?? MemoryPlanRepository(seed: plans),
   looks: looks ?? MemoryLookRepository(),
   profile: profile ?? MemoryProfileRepository(),
+  diary: diary ?? MemoryDiaryRepository(),
   weather: weather ?? FakeWeatherRepository(),
   demoState: demoState,
   now: () => testNow,

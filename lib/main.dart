@@ -3,14 +3,16 @@
 // 아래 탭 5개 (HomeShell)
 //   오늘   TodayScreen     — 날씨 + 일정 → 오늘 코디 추천
 //   옷장   ItemListScreen  — GET + FutureBuilder 4상태 → 상세 → 추가/수정 폼
-//   영감   InspireScreen   — 윗옷 · 아래옷 · 신발 블록을 손으로 또는 무작위로 맞추기
-//   일정   PlanScreen      — 기온이 보이는 달력 → 일정 폼
-//   쇼핑   ShopScreen      — 사기 전에 내 옷장과 맞춰 보기
-// 메뉴(☰)에서: 내 코디 · 색 매칭 · 종류 통계
+//   영감   InspireScreen   — 날씨에 맞는 코디를 블록으로 추천 · 손으로 바꾸기
+//   일정   PlanScreen      — 기온이 보이는 달력 → 일정 폼 · 코디 일기(DiaryScreen)
+//   쇼핑   ShopScreen      — 위시 항아리 · 사기 전에 내 옷장과 맞춰 보기
+// 메뉴(☰)에서: 최애 · 색 매칭 · 종류 통계
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'config.dart';
+import 'data/demo_diary.dart';
+import 'data/diary_repository.dart';
 import 'data/item_repository.dart';
 import 'data/look_repository.dart';
 import 'data/memory_item_repository.dart';
@@ -18,6 +20,7 @@ import 'data/plan_repository.dart';
 import 'data/profile_repository.dart';
 import 'data/weather_repository.dart';
 import 'screens/home_shell.dart';
+import 'viewmodels/diary_view_model.dart';
 import 'viewmodels/item_view_model.dart';
 import 'viewmodels/look_view_model.dart';
 import 'viewmodels/plan_view_model.dart';
@@ -34,6 +37,9 @@ void main() {
       plans: demoMode ? MemoryPlanRepository() : HttpPlanRepository(),
       looks: demoMode ? MemoryLookRepository() : HttpLookRepository(),
       profile: demoMode ? MemoryProfileRepository() : HttpProfileRepository(),
+      diary: demoMode
+          ? MemoryDiaryRepository(seed: demoDiary())
+          : HttpDiaryRepository(),
       weather: OpenMeteoRepository(),
     ),
   );
@@ -47,6 +53,7 @@ class AppRoot extends StatelessWidget {
     required this.plans,
     required this.looks,
     required this.profile,
+    required this.diary,
     required this.weather,
     this.demoState,
     this.now,
@@ -57,6 +64,7 @@ class AppRoot extends StatelessWidget {
   final PlanRepository plans;
   final LookRepository looks;
   final ProfileRepository profile;
+  final DiaryRepository diary;
   final WeatherRepository weather;
   final DemoState? demoState;
   final DateTime Function()? now; // 테스트에서 오늘을 고정할 때
@@ -71,6 +79,7 @@ class AppRoot extends StatelessWidget {
         ),
         ChangeNotifierProvider(create: (_) => PlanViewModel(plans, now: now)),
         ChangeNotifierProvider(create: (_) => LookViewModel(looks)),
+        ChangeNotifierProvider(create: (_) => DiaryViewModel(diary, now: now)),
         ChangeNotifierProvider(
           create: (_) => WeatherViewModel(weather, now: now),
         ),
@@ -90,8 +99,7 @@ class MyClosetApp extends StatelessWidget {
     return MaterialApp(
       title: '내 옷장',
       debugShowCheckedModeBanner: false,
-      // 스타일(색 띠 · 옷 그림)에 따라 저채도 테마가 바뀐다
-      theme: buildAppTheme(context.watch<SettingsViewModel>().style),
+      theme: buildAppTheme(),
       // 다른 화면은 모두 Navigator.push(motionRoute)로 연다 → '움직임 줄이기'가 똑같이 적용된다.
       home: const HomeShell(),
     );

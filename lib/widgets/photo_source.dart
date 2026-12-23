@@ -1,4 +1,5 @@
 // 사진 넣기 버튼 줄 — 촬영 · 사진 선택 · 링크(Pinterest · 상품 페이지 · 이미지). 옷 폼과 영감 화면이 같이 쓴다.
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../data/photo_picker.dart';
 import '../data/pin_repository.dart';
 import '../viewmodels/item_view_model.dart';
+import 'app_style.dart';
 
 /// StatefulWidget: 링크를 여는 중인지 · 몇 번째 시도인지는 이 버튼 줄만 쓴다.
 class PhotoSourceBar extends StatefulWidget {
@@ -15,6 +17,10 @@ class PhotoSourceBar extends StatefulWidget {
     this.onLink,
     this.hasPhoto = false,
     this.onClear,
+    this.onBusy,
+    this.big = false,
+    this.quiet = false,
+    this.extra = const [],
   });
 
   /// 고른 사진 (https 주소 또는 data:image/…)
@@ -25,6 +31,18 @@ class PhotoSourceBar extends StatefulWidget {
   final bool hasPhoto;
   final VoidCallback? onClear;
 
+  /// 링크를 여는 동안 true — 사진이 오기 전에 저장하지 않게 폼이 듣는다
+  final ValueChanged<bool>? onBusy;
+
+  /// 아직 사진이 없을 때 첫 버튼을 크게 보여 준다 (폰은 '찍어서 넣기')
+  final bool big;
+
+  /// 큰 버튼을 흰색으로 — 저장이 먹색 주인공이 되었을 때
+  final bool quiet;
+
+  /// 같은 줄에 덧붙일 버튼 (예: 원본 사진 쓰기)
+  final List<Widget> extra;
+
   @override
   State<PhotoSourceBar> createState() => _PhotoSourceBarState();
 }
@@ -32,6 +50,7 @@ class PhotoSourceBar extends StatefulWidget {
 class _PhotoSourceBarState extends State<PhotoSourceBar> {
   int _turn = 0; // 몇 번째 시도인지 — 늦게 끝난 옛 시도는 버린다
   bool _opening = false; // 링크를 여는 중
+  bool _picking = false; // 카메라 · 사진첩이 열려 있는 중
 
   Future<void> _load<T>(
     Future<T?> Function() load,
@@ -55,22 +74,34 @@ class _PhotoSourceBarState extends State<PhotoSourceBar> {
     }
   }
 
-  Future<void> _pick({required bool camera}) =>
-      _load(() => pickPhoto(camera: camera), widget.onPhoto);
+  Future<void> _pick({required bool camera}) async {
+    // 창이 뜨기 전에 두 번 누르면 두 번째 시도가 첫 사진을 버리므로 한 번만 받는다.
+    // 웹은 예외 — 오래된 브라우저는 '취소'를 알려 주지 않아 버튼이 영영 잠길 수 있다
+    if (_picking && !kIsWeb) return;
+    _picking = true;
+    await _load(() => pickPhoto(camera: camera), widget.onPhoto);
+    _picking = false;
+  }
+
+  void _setOpening(bool v) {
+    setState(() => _opening = v);
+    widget.onBusy?.call(v);
+  }
 
   Future<void> _pasteLink() async {
+    if (_picking && !kIsWeb) return;
     final vm = context.read<ItemViewModel>();
     final link = await showDialog<String>(
       context: context,
       builder: (_) => const _LinkDialog(),
     );
     if (link == null || !mounted) return;
-    setState(() => _opening = true);
+    _setOpening(true);
     await _load(() => vm.resolveLink(link), (LinkPhoto photo) {
       final onLink = widget.onLink;
       onLink == null ? widget.onPhoto(photo.image) : onLink(photo);
     });
-    if (mounted) setState(() => _opening = false);
+    if (mounted) _setOpening(false);
   }
 
   void _clear() {
@@ -79,35 +110,65 @@ class _PhotoSourceBarState extends State<PhotoSourceBar> {
   }
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 4,
-    children: [
-      if (canTakePhoto)
-        ActionChip(
-          avatar: const Icon(Icons.photo_camera_outlined),
-          label: const Text('촬영'),
-          onPressed: _opening ? null : () => _pick(camera: true),
+  Widget build(BuildContext context) {
+    final big = widget.big && !widget.hasPhoto;
+    final take = canTakePhoto
+        ? (
+            Icons.photo_camera_outlined,
+            widget.big ? (big ? '찍어서 넣기' : '다시 찍기') : '촬영',
+            () => _pick(camera: true),
+          )
+        : null;
+    final choose = canChoosePhoto
+        ? (Icons.photo_library_outlined, '사진 선택', () => _pick(camera: false))
+        : null;
+    final first = big ? take ?? choose : null; // 크게 보여 줄 버튼
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (first case (final icon, final label, final go)?) ...[
+          FilledButton.icon(
+            style: widget.quiet
+                ? FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: inkColor,
+                  )
+                : null,
+            onPressed: _opening ? null : go,
+            icon: Icon(icon),
+            label: Text(label),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Wrap(
+          alignment: widget.big ? WrapAlignment.center : WrapAlignment.start,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            ...widget.extra,
+            for (final b in [take, choose])
+              if (b case (final icon, final label, final go)? when b != first)
+                ActionChip(
+                  avatar: Icon(icon),
+                  label: Text(label),
+                  onPressed: _opening ? null : go,
+                ),
+            ActionChip(
+              avatar: const Icon(Icons.link),
+              label: Text(_opening ? '링크 여는 중…' : 'Pinterest · 링크'),
+              onPressed: _opening ? null : _pasteLink,
+            ),
+            if (widget.hasPhoto && widget.onClear != null)
+              ActionChip(
+                avatar: const Icon(Icons.close),
+                label: const Text('사진 빼기'),
+                onPressed: _opening ? null : _clear,
+              ),
+          ],
         ),
-      if (canChoosePhoto)
-        ActionChip(
-          avatar: const Icon(Icons.photo_library_outlined),
-          label: const Text('사진 선택'),
-          onPressed: _opening ? null : () => _pick(camera: false),
-        ),
-      ActionChip(
-        avatar: const Icon(Icons.link),
-        label: Text(_opening ? '링크 여는 중…' : 'Pinterest · 링크'),
-        onPressed: _opening ? null : _pasteLink,
-      ),
-      if (widget.hasPhoto && widget.onClear != null)
-        ActionChip(
-          avatar: const Icon(Icons.close),
-          label: const Text('사진 빼기'),
-          onPressed: _opening ? null : _clear,
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// Pinterest 핀 · 상품 페이지 · 이미지 주소를 붙여 넣는 창

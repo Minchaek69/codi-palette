@@ -1,6 +1,7 @@
-// 메뉴에서 여는 화면(내 코디 · 색 매칭 · 종류 통계)과 넓은 창 · 큰 글자 · 흰 옷 테두리 테스트
+// 메뉴에서 여는 화면(최애 · 색 매칭 · 종류 통계)과 넓은 창 · 큰 글자 · 흰 옷 테두리 테스트
+import 'dart:async';
+
 import 'package:codi_palette/data/profile_repository.dart';
-import 'package:codi_palette/logic/outfit.dart';
 import 'package:codi_palette/models/item.dart';
 import 'package:codi_palette/screens/closet_screen.dart';
 import 'package:codi_palette/screens/item_detail_screen.dart';
@@ -9,9 +10,10 @@ import 'package:codi_palette/screens/match_screen.dart';
 import 'package:codi_palette/screens/palette_screen.dart';
 import 'package:codi_palette/viewmodels/item_view_model.dart';
 import 'package:codi_palette/viewmodels/settings_view_model.dart';
+import 'package:codi_palette/widgets/collage.dart';
 import 'package:codi_palette/widgets/garment.dart';
-import 'package:codi_palette/widgets/outfit_card.dart';
 import 'package:codi_palette/widgets/state_views.dart';
+import 'package:codi_palette/widgets/sticker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -28,11 +30,7 @@ class _OffThenOn extends FakeItemRepository {
       on ? super.fetchAll() : Future.error(Exception('꺼짐'));
 }
 
-const _menu = {
-  '내 코디': PaletteScreen,
-  '색 매칭': MatchScreen,
-  '종류 통계': ClosetScreen,
-};
+const _menu = {'최애': PaletteScreen, '색 매칭': MatchScreen, '종류 통계': ClosetScreen};
 
 Future<void> openMenu(WidgetTester tester, String entry) async {
   tester.firstState<ScaffoldState>(find.byType(Scaffold).at(1)).openDrawer();
@@ -70,7 +68,7 @@ void main() {
       Finder inScreen(Finder f) =>
           find.descendant(of: find.byType(screen), matching: f);
       expect(inScreen(find.byType(ErrorView)), findsOneWidget);
-      expect(find.text('내 옷 0벌 · 코디에 담은 옷 0벌'), findsNothing);
+      expect(find.text('내 옷 0벌 · 최애 0벌'), findsNothing);
 
       repo.on = true;
       await tester.tap(inScreen(find.text('다시 시도')));
@@ -80,9 +78,9 @@ void main() {
       expect(inScreen(find.byType(ErrorView)), findsNothing);
       expect(
         find.text(switch (entry) {
-          '내 코디' => '아직 코디에 담은 옷이 없습니다.',
+          '최애' => '아직 최애가 없어요.',
           '색 매칭' => '내 옷을 기준으로',
-          _ => '내 옷 2벌 · 코디에 담은 옷 0벌',
+          _ => '내 옷 2벌 · 최애 0벌',
         }, skipOffstage: false),
         findsOneWidget,
       );
@@ -147,7 +145,7 @@ void main() {
       expect(box.right, lessThanOrEqualTo(960), reason: '$finder');
     }
 
-    centred(find.byType(SegmentedButton<AppStyle>));
+    centred(find.text('전체 2'));
     centred(find.text('베이지 니트'));
     centred(find.byIcon(Icons.favorite_border).first);
     final fab = find.byType(FloatingActionButton);
@@ -175,6 +173,8 @@ void main() {
 
     await openMenu(tester, '색 매칭');
     await tester.pumpAndSettle();
+    await tester.tap(find.text('직접 맞추기'));
+    await tester.pumpAndSettle();
     centred(find.byType(Slider).first);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -182,40 +182,155 @@ void main() {
     await openMenu(tester, '종류 통계');
     await tester.pumpAndSettle();
     centred(find.text('원피스'));
-    centred(find.text('내 옷 2벌 · 코디에 담은 옷 0벌'));
+    centred(find.text('내 옷 2벌 · 최애 0벌'));
   });
 
-  testWidgets('흰 옷의 색 견본에도 테두리가 보인다', (tester) async {
+  testWidgets('흰 옷 스티커에도 흰 테두리와 그림자가 있어 색지에 묻히지 않는다', (tester) async {
     const white = Item(id: '1', name: '화이트 셔츠', category: '상의', hex: '#F4F4F1');
     await tester.pumpWidget(testApp(items: FakeItemRepository(seed: [white])));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.favorite_border));
+    await tester.tap(find.byTooltip('최애로 담기'));
     await tester.pumpAndSettle();
-    await openMenu(tester, '내 코디');
+    await openMenu(tester, '최애');
     await tester.pumpAndSettle();
-    final box = tester.widget<DecoratedBox>(
-      find.descendant(
-        of: find.byType(ItemThumb),
-        matching: find.byType(DecoratedBox),
-      ),
-    );
-    expect((box.decoration as BoxDecoration).border, swatchBorder);
+    final sticker = tester.widget<Sticker>(find.byType(Sticker));
+    expect(sticker.cut, isTrue);
+    expect(sticker.color, white.swatch);
   });
 
-  testWidgets('색 띠 코디 카드: 흰 옷 타일에도 테두리가 있다', (tester) async {
-    const white = Item(id: '1', name: '화이트 셔츠', category: '상의', hex: '#F4F4F1');
+  const shirt = Item(id: '3', name: '화이트 셔츠', category: '상의');
+
+  testWidgets('최애: 한 벌이면 콜라주로, 같은 종류가 겹치면 서로 가리지 않게 붙인다', (tester) async {
+    windowSize(tester, 390, 844);
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => SettingsViewModel(MemoryProfileRepository()),
-        child: const MaterialApp(
-          home: OutfitCard(outfit: Outfit(items: [white], score: 0)),
+      testApp(items: FakeItemRepository(seed: [...sampleItems, shirt])),
+    );
+    await tester.pumpAndSettle();
+    final vm = tester.element(find.text('전체 3')).read<ItemViewModel>()
+      ..togglePalette('1')
+      ..togglePalette('2');
+    await openMenu(tester, '최애');
+    await tester.pumpAndSettle();
+    expect(find.byType(OutfitCollage), findsOneWidget);
+
+    vm.togglePalette('3');
+    await tester.pumpAndSettle();
+    expect(find.byType(OutfitCollage), findsNothing);
+    final centers = {
+      for (final e in find.byType(ItemPicture).evaluate())
+        tester.getCenter(find.byWidget(e.widget)),
+    };
+    expect(centers.length, 3);
+
+    // 장마다 붙은 × 로 그 옷만 뺀다
+    await tester.tap(find.byTooltip('화이트 셔츠 최애 빼기'));
+    await tester.pumpAndSettle();
+    expect(vm.isInPalette('3'), isFalse);
+    expect(find.byType(OutfitCollage), findsOneWidget);
+    // 한 벌일 때는 이름 옆 하트로 뺀다
+    await tester.tap(find.byTooltip('카멜 코트 최애 빼기'));
+    await tester.pumpAndSettle();
+    expect(vm.paletteItems.single.name, '베이지 니트');
+
+    // 스티커를 누르면 상세가 열린다
+    await tester.tap(find.byType(ItemPicture).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(ItemDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('종류 통계: 종류마다 옷 수만큼 스티커를 놓고, 화면 읽기로도 센다', (tester) async {
+    windowSize(tester, 390, 1000);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      testApp(items: FakeItemRepository(seed: [...sampleItems, shirt])),
+    );
+    await tester.pumpAndSettle();
+    await openMenu(tester, '종류 통계');
+    await tester.pumpAndSettle();
+    expect(find.text('상의가\n제일 많아요'), findsOneWidget);
+    expect(find.byType(ItemPicture), findsNWidgets(3));
+    for (final label in ['상의 2벌', '아우터 1벌', '하의 0벌']) {
+      expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('색 매칭: 내 옷을 누르면 목표 색이 되고, 배색은 띠로 보인다', (tester) async {
+    windowSize(tester, 390, 1400);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await openMenu(tester, '색 매칭');
+    await tester.pumpAndSettle();
+    // 처음에는 색이 가장 또렷한 옷으로 찾고, 그 옷 자신은 빼고 견준다
+    expect(find.text('카멜'), findsOneWidget);
+    expect(find.text('#A9774B'), findsOneWidget);
+    expect(find.text('비슷한 색은 아직 없어요. 그중 가장 가까운 옷이에요.'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('상의 베이지 니트'));
+    await tester.pumpAndSettle();
+    expect(find.text('베이지'), findsOneWidget);
+    expect(find.text('#E8DCC8'), findsOneWidget);
+
+    // 접어 둔 막대로 직접 맞추면 옷 대신 색 이름이 제목이 된다
+    expect(find.byType(Slider), findsNothing);
+    await tester.tap(find.text('직접 맞추기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNWidgets(4));
+    tester.widget<Slider>(find.byType(Slider).at(2)).onChanged!(0);
+    await tester.pumpAndSettle();
+    expect(find.text('#E8DC00'), findsOneWidget);
+    expect(find.text('목표 색'), findsOneWidget);
+
+    await tester.tap(find.text('어울리는 색'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('보색 · 유사도'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ItemDetailScreen), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('메뉴 화면들과 상세: 320px · 1.6배 글자에서 넘치지 않는다', (tester) async {
+    windowSize(tester, 320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      testApp(
+        items: FakeItemRepository(
+          seed: [
+            sampleItems.first.copyWith(
+              note: '메모' * 40,
+              wearOn: ['2026-12-23', '2026-12-31'],
+            ),
+            sampleItems.last,
+          ],
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final tile = tester
-        .widgetList<Material>(find.byType(Material))
-        .singleWhere((m) => m.color == white.swatch);
-    expect((tile.shape! as OutlinedBorder).side, swatchBorder.top);
+    tester.element(find.text('전체 2')).read<ItemViewModel>()
+      ..togglePalette('1')
+      ..togglePalette('2');
+    await tester.pumpAndSettle();
+    for (final page in [
+      const PaletteScreen(),
+      const MatchScreen(),
+      const ClosetScreen(),
+      ItemDetailScreen(card: sampleItems.first),
+    ]) {
+      unawaited(
+        Navigator.of(
+          tester.element(find.text('전체 2')),
+        ).push(MaterialPageRoute<void>(builder: (_) => page)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$page');
+      if (page is MatchScreen) {
+        await tester.tap(find.text('어울리는 색'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
   });
 }

@@ -27,7 +27,9 @@ class OpenMeteoRepository implements WeatherRepository {
             'longitude': '${city.lon}',
             'daily':
                 'weather_code,temperature_2m_max,temperature_2m_min,'
-                'precipitation_probability_max,wind_speed_10m_max',
+                'apparent_temperature_max,apparent_temperature_min,'
+                'precipitation_probability_max,'
+                'wind_speed_10m_max,wind_gusts_10m_max',
             'timezone': 'Asia/Seoul',
             'forecast_days': '16',
           }),
@@ -65,8 +67,11 @@ class OpenMeteoRepository implements WeatherRepository {
           code: at('weather_code', i)?.toInt() ?? 3,
           high: high.toDouble(),
           low: low.toDouble(),
-          rainChance: at('precipitation_probability_max', i)?.round() ?? 0,
-          wind: at('wind_speed_10m_max', i)?.toDouble() ?? 0,
+          rainChance: at('precipitation_probability_max', i)?.round(),
+          wind: at('wind_speed_10m_max', i)?.toDouble() ?? 0, // km/h
+          gusts: at('wind_gusts_10m_max', i)?.toDouble(),
+          feelsHigh: at('apparent_temperature_max', i)?.toDouble(),
+          feelsLow: at('apparent_temperature_min', i)?.toDouble(),
         ),
       );
     }

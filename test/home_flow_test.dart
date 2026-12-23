@@ -1,4 +1,5 @@
-// 화면을 넘나드는 흐름 — 달력에서 고른 날이 오늘 탭으로, 쇼핑 후보가 영감 블록으로 이어진다.
+// 화면을 넘나드는 흐름 — 달력에서 고른 날이 오늘 탭으로, 위시가 영감 블록으로 이어진다.
+import 'package:codi_palette/data/diary_repository.dart';
 import 'package:codi_palette/data/look_repository.dart';
 import 'package:codi_palette/data/plan_repository.dart';
 import 'package:codi_palette/data/profile_repository.dart';
@@ -89,7 +90,7 @@ void main() {
     expect(find.text('저녁 약속'), findsOneWidget);
   });
 
-  testWidgets('쇼핑 후보를 영감 블록에 끼워 본다', (tester) async {
+  testWidgets('위시를 영감 블록에 끼워 본다', (tester) async {
     phone(tester);
     const wish = Item(
       id: '9',
@@ -105,12 +106,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('버건디 니트'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+    // 항아리 안의 위시는 스티커뿐이고 이름은 화면 읽기에만 있다
+    final inJar = find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == '상의 버건디 니트',
     );
-    await tester.tap(find.text('버건디 니트'));
+    await tester.ensureVisible(inJar);
+    await tester.pumpAndSettle();
+    await tester.tap(inJar);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('블록에서 입어 보기'));
     await tester.pumpAndSettle();
@@ -139,6 +141,7 @@ void main() {
         plans: plans,
         looks: MemoryLookRepository(),
         profile: MemoryProfileRepository(),
+        diary: MemoryDiaryRepository(),
         weather: FakeWeatherRepository(),
         now: () => now,
       ),
@@ -223,9 +226,9 @@ void main() {
     await tester.tap(find.text('다시 시도').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('부산 · '), findsOneWidget);
-    await tester.tap(find.text('오늘 이걸로 입기'));
+    await tester.tap(find.text('오늘 고정'));
     await tester.pumpAndSettle();
-    expect(find.text('오늘 입을 옷으로 정했어요.'), findsOneWidget);
+    expect(find.text('오늘은 이 코디로 고정했어요.'), findsOneWidget);
     expect(await plans.fetchAll(), hasLength(1));
   });
 
@@ -248,9 +251,9 @@ void main() {
         .load(); // 옷장 탭의 '다시 시도'
     await tester.pumpAndSettle();
     expect(find.byTooltip('일정 다시 불러오기'), findsOneWidget);
-    await tester.tap(find.text('오늘 이걸로 입기'));
+    await tester.tap(find.text('오늘 고정'));
     await tester.pumpAndSettle();
-    expect(find.text('오늘 입을 옷으로 정했어요.'), findsOneWidget);
+    expect(find.text('오늘은 이 코디로 고정했어요.'), findsOneWidget);
   });
 
   group('원피스가 놓인 블록에 바지 후보를 끼우면', () {

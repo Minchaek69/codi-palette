@@ -1,8 +1,12 @@
-// 화면 — 오늘: 날짜를 고르면 그날의 날씨와 일정에 맞춰 내 옷장에서 코디를 추천한다.
+// 화면 — 오늘: 그날의 날씨와 일정에 맞춰 고른 옷을 종이 위에 크게 붙여 보여 준다.
 //   날씨(WeatherViewModel) + 일정(PlanViewModel) + 옷장(ItemViewModel) → recommendOutfits
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/catalog_items.dart';
+import '../logic/josa.dart';
 import '../logic/outfit.dart';
 import '../models/item.dart';
 import '../models/plan.dart';
@@ -14,6 +18,7 @@ import '../viewmodels/weather_view_model.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/app_style.dart';
 import '../widgets/city_picker.dart';
+import '../widgets/collage.dart';
 import '../widgets/motion.dart';
 import '../widgets/outfit_card.dart';
 import '../widgets/state_views.dart';
@@ -38,86 +43,831 @@ class _TodayScreenState extends State<TodayScreen> {
     _picked = context.watch<HomeTab>().takeDay() ?? _picked;
   }
 
-  void _refreshAll(DateTime day) {
+  /// 날씨 · 옷장 · 일정을 다시 읽는다. 다 읽을 때까지 당긴 표시가 남는다
+  Future<void> _refreshAll(DateTime day) async {
     final settings = context.read<SettingsViewModel>();
     final weather = context.read<WeatherViewModel>();
-    final plans = context.read<PlanViewModel>().plansOn(day);
+    final items = context.read<ItemViewModel>();
+    final plans = context.read<PlanViewModel>();
     // 같은 도시를 두 번 묻지 않게 이름으로 모은다
     final names = {
       settings.homeCity.name,
-      for (final p in plans) settings.cityOf(p.city).name,
+      for (final p in plans.plansOn(day)) settings.cityOf(p.city).name,
     };
     for (final n in names) {
       weather.refresh(City.byName(n));
     }
     reloadAll(context);
+    // 실패는 화면의 오류 안내가 말한다
+    await items.itemsFuture.then((_) {}, onError: (_) {});
+    await plans.plansFuture.then((_) {}, onError: (_) {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = context.watch<ItemViewModel>();
+    final vm = context.watch<ItemViewModel>();
     final plans = context.watch<PlanViewModel>();
     final today = plans.today;
     // 자정이 지나 고른 날이 어제가 됐으면 오늘로 돌아온다
     final day = _picked == null || _picked!.isBefore(today) ? today : _picked!;
-    final side = sideOf(context);
+    final city = context.watch<SettingsViewModel>().homeCity;
+    final weather = context.watch<WeatherViewModel>();
+    final side = _wide(context) ? _wideSide(context) : sideOf(context);
+
+    // 아직 모르는 날씨를 바탕색으로 말하지 않는다
+    final paper = weather.statusOf(city) == WeatherStatus.loading
+        ? Paper.mist
+        : weatherPaper(weather.day(city, day));
+    // 떠 있는 탭의 뒷면도 같은 색이 되게 알린다 (그리는 중에는 바꿀 수 없어 한 프레임 뒤에)
+    final tab = context.read<HomeTab>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (tab.alive) tab.todayPaper.value = paper;
+    });
 
     return Scaffold(
+      backgroundColor: paper,
       appBar: AppBar(
-        title: const Text('오늘'),
+        toolbarHeight: 52,
+        title: Text(
+          dayLabel(day),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
         actions: [
-          IconButton(
-            tooltip: '새로고침',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => _refreshAll(day),
+          Tooltip(
+            message: '도시 바꾸기',
+            child: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => showCityPicker(context),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(city.name),
+                  const Icon(Icons.expand_more, size: 18),
+                ],
+              ),
+            ),
           ),
           const SizedBox(width: 8),
         ],
       ),
       drawer: const AppDrawer(),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(side, 4, side, 32),
-        children: [
-          _WeekStrip(
-            today: today,
-            selected: day,
-            onSelect: (d) => setState(() => _picked = d),
-          ),
-          const SizedBox(height: 12),
-          _WeatherCard(day),
-          const SizedBox(height: 24),
-          FutureBuilder<List<Item>>(
-            future: items.itemsFuture,
-            builder: (context, closet) => FutureBuilder<List<Plan>>(
-              future: plans.plansFuture,
-              builder: (context, planned) {
-                bool waiting(AsyncSnapshot<Object?> s) =>
-                    s.connectionState != ConnectionState.done && !s.hasData;
-                // 저장 뒤 다시 읽는 동안에는 보던 내용을 그대로 둔다
-                if (waiting(closet) || waiting(planned)) {
-                  return const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: LoadingView(label: '옷장과 일정을 불러오는 중…'),
+      body: LayoutBuilder(
+        builder: (context, box) => RefreshIndicator(
+          // 왜 움직이나: 당긴 만큼 내려오는 표시라, 다시 읽는 중인지 끝났는지 알 수 있다.
+          semanticsLabel: '새로고침',
+          color: inkColor,
+          backgroundColor: Colors.white,
+          onRefresh: () => _refreshAll(day),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              side - _bleed(context),
+              0,
+              side - _bleed(context),
+              bottomOf(context),
+            ),
+            child: FutureBuilder<List<Item>>(
+              future: vm.itemsFuture,
+              builder: (context, closet) => FutureBuilder<List<Plan>>(
+                future: plans.plansFuture,
+                builder: (context, planned) {
+                  bool waiting(AsyncSnapshot<Object?> s) =>
+                      s.connectionState != ConnectionState.done && !s.hasData;
+                  final error = closet.error ?? planned.error;
+                  // 저장 뒤 다시 읽는 동안에는 보던 내용을 그대로 둔다
+                  final notice = waiting(closet) || waiting(planned)
+                      ? const _Waiting('옷장과 일정을 불러오는 중…')
+                      : error != null
+                      ? ErrorView(
+                          message: '$error',
+                          onRetry: () => reloadAll(context),
+                        )
+                      : null;
+                  return _DayPage(
+                    day: day,
+                    looks: notice == null ? _looksOf(context, day) : const [],
+                    notice: notice,
+                    // 떠 있는 탭 위까지, 스크롤 없이 보이는 높이
+                    room:
+                        box.maxHeight -
+                        MediaQuery.paddingOf(context).bottom -
+                        12,
+                    onSelect: (d) => setState(() => _picked = d),
+                    onRefresh: () => _refreshAll(day),
                   );
-                }
-                final error = closet.error ?? planned.error;
-                if (error != null) {
-                  return ErrorView(
-                    message: '$error',
-                    onRetry: () => reloadAll(context),
-                  );
-                }
-                return _DayPlans(day: day, isToday: day == today);
-              },
+                },
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
+/// 넓은 창에서는 글과 단추를 왼쪽, 옷을 오른쪽에 나란히 둔다
+bool _wide(BuildContext context) => MediaQuery.sizeOf(context).width >= 840;
+double _wideSide(BuildContext context) =>
+    math.max(24, (MediaQuery.sizeOf(context).width - 1080) / 2);
+
+/// 좁은 폰에서도 요일 칸이 44px이 되도록 7일 줄만 바깥으로 더 넓히는 폭
+double _bleed(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 360 ? 12 : 0;
+
+/// 일정 하나에 입을 옷 — 정해 둔 옷과 추천. 추천은 화면에 나올 때 한 번만 계산한다.
+class _Look {
+  _Look({
+    required this.plan,
+    required this.city,
+    required this.weather,
+    required this.status,
+    required this.chosen,
+    required this._ask,
+    this.reserved = const [],
+    this.leftOut = const [],
+    this.twin,
+    this.twinOutfit = const [],
+  });
+
+  final Plan? plan; // null이면 일정이 없는 날
+  final City city;
+  final DayWeather weather;
+  final WeatherStatus status;
+  final List<Item> chosen; // 정해 둔 옷 (없거나 하나라도 사라졌으면 빈 목록)
+  final Plan? twin; // 같은 날 이미 옷을 정한 다른 일정
+  final List<Item> twinOutfit;
+  final List<Item> reserved; // 이날 입기로 해 둔 옷 — 추천에 꼭 넣는다
+  final List<Item> leftOut; // 이날 입기로 했지만 자리가 겹쳐 뺀 옷
+  final OutfitRequest Function() _ask; // 추천할 때 한 번만 묻는다
+
+  String get id => plan?.id ?? '';
+  bool get ready => status != WeatherStatus.loading;
+  late final outfits = recommendOutfits(_ask(), count: 5);
+}
+
+/// [day]에 입기로 해 둔 옷을 자리마다 하나씩. 겹치면 옷장에 나중에 넣은 옷을 쓴다.
+/// 원피스는 상의 · 하의 자리를 모두 맡는다. 자리를 내준 옷은 leftOut에 담는다
+({List<Item> use, List<Item> leftOut}) reservedOn(
+  List<Item> closet,
+  DateTime day,
+) {
+  final all = [
+    for (final i in closet)
+      if (i.wearOn.contains(dayKey(day)) && itemCategories.contains(i.category))
+        i,
+  ];
+  final use = <Item>[];
+  for (final i in all) {
+    bool clash(String a, String b) =>
+        a == b || (a == '원피스' && (b == '상의' || b == '하의'));
+    use
+      ..removeWhere(
+        (o) => clash(o.category, i.category) || clash(i.category, o.category),
+      )
+      ..add(i);
+  }
+  return (
+    use: use,
+    leftOut: [
+      for (final i in all)
+        if (!use.contains(i)) i,
+    ],
+  );
+}
+
+/// 그날의 일정마다 하나씩. 일정이 없으면 '일상' 하나
+List<_Look> _looksOf(BuildContext context, DateTime day) {
+  final vm = context.read<ItemViewModel>();
+  final planVm = context.read<PlanViewModel>();
+  final settings = context.read<SettingsViewModel>();
+  final weatherVm = context.read<WeatherViewModel>();
+  final closet = {for (final i in vm.lastLoaded) i.id: i};
+  final plans = planVm.plansOn(day);
+
+  List<Item> chosenOf(Plan? p) {
+    final ids = p?.outfit ?? const <String>[];
+    return ids.every(closet.containsKey)
+        ? [for (final id in ids) closet[id]!]
+        : const [];
+  }
+
+  final kept = reservedOn(vm.lastLoaded, day);
+  final looks = <_Look>[];
+  for (final p in plans.isEmpty ? <Plan?>[null] : plans) {
+    final city = settings.cityOf(p?.city ?? '');
+    final weather = weatherVm.day(city, day);
+    // 갈아입지 않는 사람을 위해, 같은 날 다른 일정에 정한 옷도 알려 준다
+    final twin = plans
+        .where((o) => o.id != p?.id && chosenOf(o).isNotEmpty)
+        .firstOrNull;
+    final before = [...looks];
+    looks.add(
+      _Look(
+        plan: p,
+        city: city,
+        weather: weather,
+        status: weatherVm.statusOf(city),
+        chosen: chosenOf(p),
+        twin: twin,
+        twinOutfit: chosenOf(twin),
+        reserved: kept.use,
+        leftOut: kept.leftOut,
+        ask: () => OutfitRequest(
+          closet: vm.lastLoaded,
+          weather: weather,
+          look: p?.look ?? planTypes['일상']!,
+          liked: {for (final i in vm.paletteItems) i.id},
+          fixed: kept.use,
+          recentlyWorn: {
+            ...planVm.wornAround(day, exceptPlan: p?.id),
+            // 앞 일정의 첫 추천과 겉옷 · 윗옷이 똑같이 시작하지 않게 뒤로 미룬다
+            for (final l in before)
+              if (l.chosen.isEmpty && l.ready)
+                for (final i in l.outfits.firstOrNull?.items ?? const <Item>[])
+                  if (const {'아우터', '상의', '원피스'}.contains(i.category)) i.id,
+          },
+        ),
+      ),
+    );
+  }
+  return looks;
+}
+
+/// '오늘 낮 5도,\n롱코트 입는 날' — 날씨와 지금 보이는 옷을 말로 옮긴다. 모르는 날씨는 말하지 않는다.
+String dayHeadline({
+  required DateTime day,
+  required DateTime today,
+  DayWeather? weather,
+  Item? lead,
+  String city = '', // 다른 도시로 가는 날이면 그 도시 이름
+}) {
+  final tomorrow = DateTime(today.year, today.month, today.day + 1);
+  final when = day == today
+      ? '오늘'
+      : day == tomorrow
+      ? '내일'
+      : '${weekdayLabel(day)}요일';
+  final w = weather;
+  final high = w?.high.round() ?? 0;
+  final first = w == null
+      ? '$when은'
+      : w.code >= 51 && w.isForecast
+      ? '${city.isEmpty ? '' : '$city, '}${w.isSnow ? '눈' : '비'} 오는 $when,'
+      : '${city.isEmpty ? when : josa(city, '은', '는')} 낮 '
+            '${high < 0 ? '영하 ${-high}' : '$high'}도${w.isForecast ? '' : '쯤'},';
+  if (lead == null || w == null) return '$first\n뭐 입지?';
+  // 이름의 마지막 말이 옷 종류다(블랙 롱코트 → 롱코트). 너무 길면 종류로 부른다
+  final word = lead.name.trim().split(' ').last;
+  final kind = word.isEmpty || word.length > 6 ? lead.category : word;
+  return '$first\n$kind 입는 날';
+}
+
 String _temps(DayWeather w) => '${w.high.round()}° / ${w.low.round()}°';
+
+/// 하루치 화면. StatefulWidget: 몇 번째 추천을 보는지 · 저장 중인지는 여기서만 쓴다.
+/// 제목과 옷이 같은 추천을 가리키도록 일정마다가 아니라 한곳에 모아 둔다.
+class _DayPage extends StatefulWidget {
+  const _DayPage({
+    required this.day,
+    required this.looks,
+    required this.notice,
+    required this.room,
+    required this.onSelect,
+    required this.onRefresh,
+  });
+
+  final DateTime day;
+  final List<_Look> looks;
+  final Widget? notice; // 옷장 · 일정을 읽는 중이거나 읽지 못했을 때
+  final double room; // 스크롤 없이 보이는 높이
+  final ValueChanged<DateTime> onSelect;
+  final VoidCallback onRefresh;
+
+  @override
+  State<_DayPage> createState() => _DayPageState();
+}
+
+class _DayPageState extends State<_DayPage> {
+  // 모두 일정 id를 열쇠로 쓴다 (일정이 없는 날은 '')
+  final _turn = <String, int>{};
+  final _saving = <String>{};
+
+  @override
+  void didUpdateWidget(_DayPage old) {
+    super.didUpdateWidget(old);
+    // 날짜가 바뀌면 고르던 상태도 새로 시작한다
+    if (old.day != widget.day) {
+      _turn.clear();
+      _saving.clear();
+    }
+  }
+
+  /// 지금 보이는 추천의 번호. 옷장이 바뀌어 추천 수가 줄어도 안전하게
+  int _at(_Look l) => (_turn[l.id] ?? 0) % l.outfits.length;
+
+  List<Item> _shown(_Look l) => l.chosen.isNotEmpty
+      ? l.chosen
+      : l.ready && l.outfits.isNotEmpty
+      ? l.outfits[_at(l)].items
+      : const [];
+
+  /// 이 코디로 고정한다 — 일정에 저장되어 앱을 껐다 켜도 그대로다
+  Future<void> _wear(_Look look, List<Item> items) => _write(
+    look,
+    (vm) => vm.wear(items, plan: look.plan, day: widget.day),
+    failed: '코디를 저장하지 못했어요. 다시 시도해 주세요.',
+  );
+
+  /// 고정을 푼다 — 일정은 두고 정한 옷만 비운다.
+  /// 옷을 고정하느라 저절로 생긴 '일상' 일정이면 그 일정도 함께 치운다
+  Future<void> _unpin(_Look look) {
+    final plan = look.plan!;
+    final auto =
+        plan.title == '일상' &&
+        plan.type == '일상' &&
+        plan.time.isEmpty &&
+        plan.city.isEmpty &&
+        plan.note.isEmpty;
+    return _write(
+      look,
+      (vm) => auto
+          ? vm.delete(plan.id)
+          : vm.save(plan.copyWith(outfit: const []), isNew: false),
+      failed: '고정을 풀지 못했어요. 다시 시도해 주세요.',
+    );
+  }
+
+  Future<void> _write(
+    _Look look,
+    Future<Object?> Function(PlanViewModel vm) write, {
+    required String failed,
+  }) async {
+    final vm = context.read<PlanViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving.add(look.id));
+    try {
+      await write(vm);
+      // 목록을 다시 읽을 때까지 버튼을 잠가, 일정이 두 번 생기지 않게 한다
+      await vm.plansFuture.then((_) {}, onError: (_) {});
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    } finally {
+      if (mounted) setState(() => _saving.remove(look.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final home = context.watch<SettingsViewModel>().homeCity;
+    final weather = context.watch<WeatherViewModel>();
+    final text = Theme.of(context).textTheme;
+    final looks = widget.looks;
+    final parts = widget.notice != null
+        ? [
+            _Part(before: [widget.notice!]),
+          ]
+        : context.watch<ItemViewModel>().lastLoaded.isEmpty
+        ? [_emptyCloset(looks)]
+        : [for (final (n, l) in looks.indexed) _part(l, n, home)];
+
+    final head = [
+      _pad(_headline(home, weather)),
+      const SizedBox(height: 6),
+      _pad(_WeatherLine(home, widget.day)),
+      const SizedBox(height: 10),
+      _WeekStrip(
+        today: context.watch<PlanViewModel>().today,
+        selected: widget.day,
+        onSelect: widget.onSelect,
+      ),
+      const SizedBox(height: 8),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (n, p) in parts.indexed) ...[
+          if (n > 0) const SizedBox(height: 40),
+          _wide(context)
+              ? _twoColumns(p, n == 0 ? head : const [])
+              : _oneColumn(p, n == 0 ? head : const []),
+        ],
+        const SizedBox(height: 16),
+        _pad(
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (widget.notice == null)
+                _WhitePill(
+                  icon: Icons.add,
+                  label: '일정 추가',
+                  onPressed: () => Navigator.of(context).push(
+                    motionRoute(context, PlanFormScreen(date: widget.day)),
+                  ),
+                ),
+              // 당기기 어려운 마우스 · 화면 읽기 사용자도 다시 읽을 수 있게 글자로도 둔다
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: widget.onRefresh,
+                child: const Text('새로고침'),
+              ),
+              if (weather.statusOf(home) == WeatherStatus.ready)
+                Text('날씨: Open-Meteo.com', style: text.labelSmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _pad(Widget child) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: _bleed(context)),
+    child: child,
+  );
+
+  Widget _headline(City home, WeatherViewModel weather) {
+    final first = widget.looks.firstOrNull;
+    final city = first?.city ?? home;
+    final style = Theme.of(context).textTheme.displaySmall;
+    // 낮은 화면에서는 제목을 조금 줄여 옷과 단추에 자리를 준다
+    final size = widget.room < 520 ? 32.0 : 38.0;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3, // 큰 글자라 여기까지만 더 키운다
+      child: Semantics(
+        header: true,
+        child: Text(
+          dayHeadline(
+            day: widget.day,
+            today: context.watch<PlanViewModel>().today,
+            weather: weather.statusOf(city) == WeatherStatus.loading
+                ? null
+                : weather.day(city, widget.day),
+            lead: first == null ? null : leadItem(_shown(first)),
+            city: city.name == home.name ? '' : city.name,
+          ),
+          style: style?.copyWith(fontSize: size, height: 1.16),
+        ),
+      ),
+    );
+  }
+
+  /// 폰: 제목 → 옷 → 단추 → 글. 첫 부분([head]가 있는 곳)은 단추까지 탭 위에 다 보이게
+  /// 옷이 남는 높이를 갖는다. 글자가 아주 크면 옷은 200px까지만 줄고 화면이 길어진다.
+  Widget _oneColumn(_Part p, List<Widget> head) {
+    final fold = [
+      ...head,
+      for (final w in p.before) _pad(w),
+      if (p.stage != null)
+        // Expanded가 남는 높이로 늘린다. 200은 가장 작을 때의 높이
+        Expanded(child: SizedBox(height: 200, child: p.stage)),
+      if (p.actions.isNotEmpty) const SizedBox(height: 10),
+      for (final w in p.actions) _pad(w),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 옷이 없으면(기다리는 중 · 오류) 늘릴 것도 없다
+        if (p.stage == null)
+          ...fold
+        else
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: head.isEmpty ? 440 : math.min(widget.room, 760),
+            ),
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: fold,
+              ),
+            ),
+          ),
+        if (p.notes.isNotEmpty) const SizedBox(height: 18),
+        for (final w in p.notes) _pad(w),
+      ],
+    );
+  }
+
+  /// 넓은 창: 왼쪽에 제목 · 단추 · 글, 오른쪽에 큰 옷
+  Widget _twoColumns(_Part p, List<Widget> head) {
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ...head,
+        ...p.before,
+        const SizedBox(height: 8),
+        ...p.actions,
+        const SizedBox(height: 18),
+        ...p.notes,
+      ],
+    );
+    if (p.stage == null) return words;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 5, child: words),
+        const SizedBox(width: 40),
+        Expanded(
+          flex: 6,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12), // 기울인 이름표가 위에서 잘리지 않게
+            child: SizedBox(
+              height: (widget.room - 24).clamp(260, 600),
+              child: p.stage,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 옷장이 비었어도 그날 일정은 보여 준다
+  _Part _emptyCloset(List<_Look> looks) => _prompt(
+    title: '옷장이 비어 있어요',
+    message: '사진을 찍거나 링크를 붙여 넣어 옷을 담으면, 날씨와 일정에 맞춰 골라 드려요.',
+    button: '옷장으로 가기',
+    tab: HomeTab.closet,
+    before: [
+      for (final l in looks)
+        if (l.plan != null) _PlanHeader(l.plan!),
+    ],
+  );
+
+  /// 보여 줄 내 옷이 없을 때 — 도감의 옷 사진을 '예시'라고 적어 붙이고 다음 할 일을 알려 준다
+  _Part _prompt({
+    required String title,
+    required String message,
+    required String button,
+    required int tab,
+    List<Widget> before = const [],
+    List<Widget> notes = const [],
+  }) {
+    void go() => context.read<HomeTab>().go(tab);
+    return _Part(
+      before: before,
+      stage: _ExampleOutfit(onTap: go),
+      actions: [
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text(message),
+        const SizedBox(height: 12),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+          onPressed: go,
+          child: Text(button),
+        ),
+      ],
+      notes: notes,
+    );
+  }
+
+  /// 일정 하나의 옷 · 단추 · 글. [n]은 그날의 몇 번째 일정인지
+  _Part _part(_Look l, int n, City home) {
+    final plan = l.plan;
+    final saving = _saving.contains(l.id);
+    final small = Theme.of(context).textTheme.bodySmall;
+    // 둘째부터는 위에 제목을 크게 적으니 이름표에는 시각만 남긴다
+    final tag = plan == null
+        ? '일상'
+        : [
+            if (plan.time.isNotEmpty) plan.time,
+            if (n == 0) plan.title,
+          ].join(' ');
+    final about = plan == null
+        ? '정해 둔 일정이 없어 편한 옷차림으로 골라요'
+        : [if (plan.time.isEmpty) '하루 종일', plan.type].join(' · ');
+    final before = [
+      if (n == 1)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: Text(
+            '일정이 ${widget.looks.length}개라 하나씩 따로 추천해요. '
+            '하나를 정하면 다른 일정도 같은 옷으로 맞출 수 있어요.',
+            style: small,
+          ),
+        ),
+      if (plan != null && n > 0) _PlanHeader(plan),
+      if (l.city.name != home.name) _CityWeather(l),
+    ];
+
+    // ① 고정한 코디
+    if (l.chosen.isNotEmpty) {
+      final w = l.weather;
+      final outfit = Outfit(
+        items: l.chosen,
+        score: 0,
+        cautions: [
+          if (l.ready && w.isForecast && w.isWet)
+            w.isSnow ? '눈 소식이 있어요. 미끄럽지 않은 신발이 좋아요' : '비 소식이 있어요. 우산을 챙기세요',
+          // 고정한 뒤에 입을 날을 정한 옷은 고정을 풀어야 들어간다
+          for (final i in l.reserved)
+            if (!l.chosen.any((c) => c.id == i.id))
+              '이날 입기로 한 ${josa(i.name, '은', '는')} 여기 없어요. 고정을 풀면 넣어 골라 드려요',
+        ],
+      );
+      return _Part(
+        before: before,
+        stage: OutfitCard(outfit: outfit, tag: tag, chosen: true),
+        actions: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: saving ? null : () => _unpin(l),
+              icon: const Icon(Icons.lock_open, size: 18),
+              label: const Text('고정 풀기'),
+            ),
+          ),
+        ],
+        notes: [
+          OutfitNotes(
+            outfit,
+            caption: about,
+            advice: l.ready ? dressAdvice(w) : null,
+          ),
+        ],
+      );
+    }
+
+    // ② 날씨를 기다리는 동안에는 엉뚱한 추천을 먼저 보여 주지 않는다
+    if (!l.ready) {
+      return _Part(before: [...before, const _Waiting('날씨에 맞는 옷을 고르는 중…')]);
+    }
+
+    // ③ 추천
+    if (plan != null && plan.outfit.isNotEmpty) {
+      before.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text('정해 둔 옷 중에 옷장에서 사라진 옷이 있어 다시 추천해요.', style: small),
+        ),
+      );
+    }
+    final twin = [
+      if (l.twin != null) ...[
+        Text(
+          "같은 날 '${l.twin!.title}' 일정에 입을 옷은 되도록 빼고 골랐어요. "
+          '갈아입지 않는다면 그대로 입어도 돼요.',
+          style: small,
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _WhitePill(
+            icon: Icons.link,
+            label: '같은 옷 그대로 입기',
+            onPressed: saving ? null : () => _wear(l, l.twinOutfit),
+          ),
+        ),
+      ],
+    ];
+    final total = l.outfits.length;
+    // 신발만 있는 옷장처럼, 한 벌의 바탕이 될 옷이 없을 때
+    if (total == 0) {
+      return _prompt(
+        title: '아직 맞출 수 있는 코디가 없어요',
+        message: '상의나 하의, 원피스가 하나라도 있으면 추천할 수 있어요.',
+        button: '쇼핑에서 살펴보기',
+        tab: HomeTab.shop,
+        before: before,
+        notes: twin,
+      );
+    }
+    final outfit = _withReserved(l, l.outfits[_at(l)]);
+    final isToday = widget.day == context.watch<PlanViewModel>().today;
+    return _Part(
+      before: before,
+      stage: OutfitCard(
+        outfit: outfit,
+        tag: tag,
+        reserved: [
+          for (final i in outfit.items)
+            if (l.reserved.any((r) => r.id == i.id)) i,
+        ],
+      ),
+      actions: [
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+                onPressed: saving ? null : () => _wear(l, outfit.items),
+                child: Text(
+                  saving
+                      ? '저장하는 중…'
+                      : isToday
+                      ? '오늘은 이걸로 고정'
+                      : '이날은 이걸로 고정',
+                ),
+              ),
+            ),
+            if (total > 1) ...[
+              const SizedBox(width: 10),
+              IconButton.filled(
+                tooltip: '다른 추천',
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(56),
+                  backgroundColor: Colors.white,
+                  foregroundColor: inkColor,
+                ),
+                onPressed: saving
+                    ? null
+                    : () => setState(() => _turn[l.id] = (_at(l) + 1) % total),
+                // 다시 읽기(새로고침)와 헷갈리지 않게 '섞기' 그림을 쓴다
+                icon: const Icon(Icons.shuffle),
+              ),
+            ],
+          ],
+        ),
+      ],
+      notes: [
+        OutfitNotes(
+          outfit,
+          caption:
+              '$about · 추천 코디 ${total == 1 ? '' : '${_at(l) + 1} / $total'}'
+                  .trim(),
+          advice: dressAdvice(l.weather),
+          onFindMissing: () => context.read<HomeTab>().go(HomeTab.shop),
+        ),
+        if (twin.isNotEmpty) const SizedBox(height: 8),
+        ...twin,
+      ],
+    );
+  }
+}
+
+/// 입기로 해 둔 옷은 날씨에 안 맞아도 넣되, 추천이 말하지 않은 아쉬운 점은 덧붙여 알린다
+Outfit _withReserved(_Look l, Outfit o) {
+  final target = targetFor(l.weather, l.plan?.look ?? planTypes['일상']!);
+  return Outfit(
+    items: o.items,
+    score: o.score,
+    off: o.off,
+    reasons: o.reasons,
+    missing: o.missing,
+    cautions: [
+      ...o.cautions,
+      for (final i in l.reserved)
+        if (warmthGap(i, target) != 0 &&
+            !o.cautions.any((c) => c.contains(i.name)))
+          '${josa(i.name, '은', '는')} 이 기온엔 '
+              '${warmthGap(i, target) > 0 ? '더울' : '얇을'} 수 있어요',
+      for (final i in l.leftOut) '${i.name}도 이날 입기로 했지만, 자리가 겹쳐 이번엔 뺐어요',
+    ],
+  );
+}
+
+/// 하루 화면의 한 덩어리 — 폰에서는 위에서 아래로, 넓은 창에서는 글과 옷을 나란히 놓는다
+class _Part {
+  const _Part({
+    this.before = const [],
+    this.stage,
+    this.actions = const [],
+    this.notes = const [],
+  });
+
+  final List<Widget> before; // 옷 위의 안내
+  final Widget? stage; // 옷 스티커 한 벌. 크기는 놓는 곳이 정한다
+  final List<Widget> actions; // 첫 화면에 꼭 보여야 하는 할 일
+  final List<Widget> notes; // 천천히 읽어도 되는 글
+}
+
+/// 흰 알약 단추 — 먹색 단추 하나를 뺀 나머지 할 일
+class _WhitePill extends StatelessWidget {
+  const _WhitePill({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    style: FilledButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: inkColor,
+      minimumSize: const Size(64, 48),
+    ),
+    onPressed: onPressed,
+    icon: Icon(icon, size: 19),
+    label: Text(label),
+  );
+}
+
+class _Waiting extends StatelessWidget {
+  const _Waiting(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 96),
+    child: LoadingView(label: label),
+  );
+}
 
 /// 오늘부터 7일 — 요일 · 날짜 · 기본 도시의 날씨 · 일정이 있으면 점
 class _WeekStrip extends StatelessWidget {
@@ -132,16 +882,21 @@ class _WeekStrip extends StatelessWidget {
   final ValueChanged<DateTime> onSelect;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      for (var i = 0; i < 7; i++)
-        Expanded(
-          child: _day(
-            context,
-            DateTime(today.year, today.month, today.day + i),
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.4, // 일곱 칸이 나란해야 해서 여기까지만 키운다
+    child: Row(
+      children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(
+            child: Builder(
+              builder: (context) => _day(
+                context,
+                DateTime(today.year, today.month, today.day + i),
+              ),
+            ),
           ),
-        ),
-    ],
+      ],
+    ),
   );
 
   Widget _day(BuildContext context, DateTime d) {
@@ -152,8 +907,10 @@ class _WeekStrip extends StatelessWidget {
     final count = context.watch<PlanViewModel>().plansOn(d).length;
     final theme = Theme.of(context);
     final on = d == selected;
-    final fg = on ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface;
-    final small = theme.textTheme.labelMedium?.copyWith(color: fg);
+    final fg = on ? Colors.white : inkColor;
+    final small = theme.textTheme.labelMedium?.copyWith(
+      color: on ? Colors.white : theme.colorScheme.onSurfaceVariant,
+    );
 
     return Semantics(
       button: true,
@@ -169,41 +926,52 @@ class _WeekStrip extends StatelessWidget {
       onTap: () => onSelect(d),
       child: Material(
         key: ValueKey('day-${dayKey(d)}'),
-        color: on ? theme.colorScheme.primary : Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
+        color: on ? inkColor : Colors.transparent,
+        borderRadius: BorderRadius.circular(22),
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
           onTap: () => onSelect(d),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
             child: Column(
               children: [
                 Text(d == today ? '오늘' : weekdayLabel(d), style: small),
-                Text(
-                  '${d.day}',
-                  style: theme.textTheme.titleMedium?.copyWith(color: fg),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Text(
+                      '${d.day}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: fg,
+                        fontSize: 17,
+                      ),
+                    ),
+                    if (count > 0)
+                      Positioned(
+                        right: -7,
+                        top: 2,
+                        child: CircleAvatar(radius: 2.5, backgroundColor: fg),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                // 예보가 아니면 날씨 그림 대신 온도계를 그린다
-                Icon(
-                  loading
-                      ? Icons.more_horiz
-                      : w.isForecast
-                      ? w.icon
-                      : Icons.thermostat,
-                  size: 20,
-                  color: fg,
-                ),
-                const SizedBox(height: 6),
-                Text(loading ? '–' : '${w.high.round()}°', style: small),
-                Text(
-                  loading ? '–' : '${w.low.round()}°',
-                  style: small?.copyWith(color: fg.withValues(alpha: 0.75)),
-                ),
-                const SizedBox(height: 6),
-                CircleAvatar(
-                  radius: 3,
-                  backgroundColor: count > 0 ? fg : Colors.transparent,
+                const SizedBox(height: 2),
+                FittedBox(
+                  child: Row(
+                    children: [
+                      // 예보가 아니면 날씨 그림 대신 온도계를 그린다
+                      Icon(
+                        loading
+                            ? Icons.more_horiz
+                            : w.isForecast
+                            ? w.icon
+                            : Icons.thermostat,
+                        size: 13,
+                        color: small?.color,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(loading ? '–' : '${w.high.round()}°', style: small),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -214,118 +982,45 @@ class _WeekStrip extends StatelessWidget {
   }
 }
 
-/// 고른 날의 기본 도시 날씨 + 옷차림 한 줄
-class _WeatherCard extends StatelessWidget {
-  const _WeatherCard(this.day);
+/// 고른 날의 기본 도시 날씨 한 줄 — 모르면 모른다고, 대신한 값이면 대신했다고 적는다
+class _WeatherLine extends StatelessWidget {
+  const _WeatherLine(this.city, this.day);
 
+  final City city;
   final DateTime day;
 
   @override
   Widget build(BuildContext context) {
-    final city = context.watch<SettingsViewModel>().homeCity;
     final weather = context.watch<WeatherViewModel>();
+    final text = Theme.of(context).textTheme;
+    if (weather.statusOf(city) == WeatherStatus.loading) {
+      return Text('날씨를 확인하는 중…', style: text.bodyMedium);
+    }
     final w = weather.day(city, day);
-    final status = weather.statusOf(city);
-    final theme = Theme.of(context);
-    final text = theme.textTheme;
-    final loading = status == WeatherStatus.loading;
-    final card = theme.cardTheme.color!;
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          // 아직 모르는 날씨를 색으로 말하지 않는다
-          colors: loading ? [card, card] : weatherTint(w),
-        ),
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 7,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Row(
-              children: [
-                Tooltip(
-                  message: '도시 바꾸기',
-                  child: TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.only(right: 12),
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: () => showCityPicker(context),
-                    icon: const Icon(Icons.place_outlined, size: 20),
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(city.name),
-                        const Icon(Icons.expand_more, size: 20),
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    dayLabel(day),
-                    textAlign: TextAlign.end,
-                    style: text.bodySmall,
-                  ),
-                ),
-              ],
+            Icon(w.isForecast ? w.icon : Icons.thermostat, size: 18),
+            Text(
+              _temps(w),
+              style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 4),
-            if (loading)
-              const _WeatherLoading()
-            else ...[
-              Row(
-                children: [
-                  Icon(
-                    w.isForecast ? w.icon : Icons.thermostat,
-                    size: 48,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_temps(w), style: text.displaySmall),
-                        Text(
-                          w.isForecast
-                              ? '${w.label} · 강수 확률 ${w.rainChance}%'
-                              : '예보 없음 · 서울 평년 기온',
-                          style: text.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(dressAdvice(w), style: text.bodyLarge),
-              _WeatherFallback(city),
-              if (status == WeatherStatus.ready) ...[
-                const SizedBox(height: 10),
-                Text('날씨: Open-Meteo.com', style: text.labelSmall),
-              ],
-            ],
+            Text(
+              w.isForecast
+                  ? '${w.label} · 강수 확률 ${w.rainChance}%'
+                  : '예보 없음 · 서울 평년 기온',
+              style: text.bodyMedium,
+            ),
           ],
         ),
-      ),
+        _WeatherFallback(city),
+      ],
     );
   }
-}
-
-class _WeatherLoading extends StatelessWidget {
-  const _WeatherLoading();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(vertical: 24),
-    child: LoadingView(label: '날씨를 확인하는 중…'),
-  );
 }
 
 /// 날씨를 못 받아 왔을 때: 무엇으로 대신했는지 + 다시 시도
@@ -341,7 +1036,7 @@ class _WeatherFallback extends StatelessWidget {
       return const SizedBox.shrink();
     }
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -349,10 +1044,11 @@ class _WeatherFallback extends StatelessWidget {
             '${city.name} 날씨를 불러오지 못해 서울 평년 기온으로 대신했어요.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          TextButton.icon(
+          const SizedBox(height: 8),
+          _WhitePill(
+            icon: Icons.refresh,
+            label: '날씨 다시 불러오기',
             onPressed: () => weather.refresh(city),
-            icon: const Icon(Icons.refresh),
-            label: const Text('날씨 다시 불러오기'),
           ),
         ],
       ),
@@ -360,402 +1056,84 @@ class _WeatherFallback extends StatelessWidget {
   }
 }
 
-/// 그날의 일정마다 코디 하나씩. 일정이 없으면 '일상' 한 칸
-class _DayPlans extends StatelessWidget {
-  const _DayPlans({required this.day, required this.isToday});
-
-  final DateTime day;
-  final bool isToday;
-
-  @override
-  Widget build(BuildContext context) {
-    final plans = context.watch<PlanViewModel>().plansOn(day);
-    final empty = context.watch<ItemViewModel>().lastLoaded.isEmpty;
-    final text = Theme.of(context).textTheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                isToday ? '오늘의 코디' : '${day.month}월 ${day.day}일의 코디',
-                style: text.titleLarge,
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () => Navigator.of(
-                context,
-              ).push(motionRoute(context, PlanFormScreen(date: day))),
-              icon: const Icon(Icons.add),
-              label: const Text('일정 추가'),
-            ),
-          ],
-        ),
-        if (empty) ...[
-          const SizedBox(height: 8),
-          const _EmptyCloset(),
-          for (final p in plans) _PlanHeader(p),
-        ] else ...[
-          if (plans.length > 1)
-            Text(
-              '일정이 ${plans.length}개라 하나씩 따로 추천해요. '
-              '하나를 정하면 다른 일정도 같은 옷으로 맞출 수 있어요.',
-              style: text.bodySmall,
-            ),
-          for (final p in plans.isEmpty ? <Plan?>[null] : plans)
-            _PlanSection(
-              // 날짜나 일정이 바뀌면 고르던 상태도 새로 시작한다
-              key: ValueKey('${dayKey(day)}/${p?.id}'),
-              day: day,
-              plan: p,
-            ),
-        ],
-      ],
-    );
-  }
-}
-
-/// 시각 · 제목 · 종류, 그리고 기본 도시와 다르면 그 도시의 날씨
+/// 하루에 일정이 여럿일 때 일정의 큰 제목
 class _PlanHeader extends StatelessWidget {
   const _PlanHeader(this.plan);
 
-  final Plan? plan;
+  final Plan plan;
 
   @override
-  Widget build(BuildContext context) {
-    final p = plan;
-    final settings = context.watch<SettingsViewModel>();
-    final text = Theme.of(context).textTheme;
-    final city = settings.cityOf(p?.city ?? '');
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(p?.title ?? '일상', style: text.titleMedium),
-          const SizedBox(height: 2),
-          Text(
-            p == null
-                ? '정해 둔 일정이 없어 편한 옷차림으로 골라요.'
-                : '${p.time.isEmpty ? '하루 종일' : p.time} · ${p.type}',
-            style: text.bodyMedium,
-          ),
-          if (p != null && city.name != settings.homeCity.name) ...[
-            _CityWeather(city, p.date),
-            _WeatherFallback(city),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Text(
+      plan.title,
+      style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 28),
+    ),
+  );
 }
 
 /// 다른 도시로 가는 일정의 날씨 한 줄
 class _CityWeather extends StatelessWidget {
-  const _CityWeather(this.city, this.day);
+  const _CityWeather(this.look);
 
-  final City city;
-  final DateTime day;
+  final _Look look;
 
   @override
   Widget build(BuildContext context) {
-    final weather = context.watch<WeatherViewModel>();
-    final w = weather.day(city, day);
-    final detail = weather.statusOf(city) == WeatherStatus.loading
+    final w = look.weather;
+    final detail = !look.ready
         ? '날씨 확인 중'
         : '${_temps(w)} · ${w.isForecast ? w.label : '예보 없음(서울 평년 기온)'}';
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.place_outlined, size: 18),
-          const SizedBox(width: 4),
-          Expanded(child: Text('${city.name} $detail')),
-        ],
-      ),
-    );
-  }
-}
-
-/// 일정 하나의 코디 — 정해 둔 코디가 있으면 그것을, 없으면 추천을 보여 준다.
-class _PlanSection extends StatefulWidget {
-  const _PlanSection({super.key, required this.day, required this.plan});
-
-  final DateTime day;
-  final Plan? plan; // null이면 일정이 없는 날
-
-  @override
-  State<_PlanSection> createState() => _PlanSectionState();
-}
-
-class _PlanSectionState extends State<_PlanSection> {
-  bool _saving = false;
-  bool _choosing = false; // '다시 고르기'를 눌렀는지
-
-  Future<void> _wear(List<Item> items) async {
-    final vm = context.read<PlanViewModel>();
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() => _saving = true);
-    try {
-      await vm.wear(items, plan: widget.plan, day: widget.day);
-      // 목록을 다시 읽을 때까지 버튼을 잠가, 일정이 두 번 생기지 않게 한다
-      await vm.plansFuture.then((_) {}, onError: (_) {});
-      if (mounted) setState(() => _choosing = false);
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('코디를 저장하지 못했어요. 다시 시도해 주세요.')),
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  /// 정해 둔 옷. 하나라도 옷장에서 사라졌으면 빈 목록
-  static List<Item> _chosenOf(Plan? plan, Map<String, Item> closet) {
-    final ids = plan?.outfit ?? const <String>[];
-    return ids.every(closet.containsKey)
-        ? [for (final id in ids) closet[id]!]
-        : const [];
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [_PlanHeader(widget.plan), ..._outfit(context)],
-  );
-
-  List<Widget> _outfit(BuildContext context) {
-    final plan = widget.plan;
-    final vm = context.watch<ItemViewModel>();
-    final planVm = context.watch<PlanViewModel>();
-    final weatherVm = context.watch<WeatherViewModel>();
-    final city = context.watch<SettingsViewModel>().cityOf(plan?.city ?? '');
-    final weather = weatherVm.day(city, widget.day);
-    final weatherReady = weatherVm.statusOf(city) != WeatherStatus.loading;
-    final closet = {for (final i in vm.lastLoaded) i.id: i};
-    final chosen = _chosenOf(plan, closet);
-    final small = Theme.of(context).textTheme.bodySmall;
-
-    // ① 이미 정한 코디
-    if (chosen.isNotEmpty && !_choosing) {
-      return [
-        OutfitCard(
-          label: '입기로 한 코디',
-          labelIcon: Icons.check_circle,
-          outfit: Outfit(
-            items: chosen,
-            score: 0,
-            cautions: [
-              if (weatherReady && weather.isForecast && weather.isWet)
-                weather.isSnow
-                    ? '눈 소식이 있어요. 미끄럽지 않은 신발이 좋아요'
-                    : '비 소식이 있어요. 우산을 챙기세요',
-            ],
-          ),
-          actions: [
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: _saving
-                  ? null
-                  : () => setState(() => _choosing = true),
-              icon: const Icon(Icons.refresh),
-              label: const Text('다시 고르기'),
-            ),
-          ],
-        ),
-      ];
-    }
-
-    // ② 날씨를 기다리는 동안에는 엉뚱한 추천을 먼저 보여 주지 않는다
-    if (!weatherReady) return const [_WeatherLoading()];
-
-    // ③ 추천
-    final outfits = recommendOutfits(
-      OutfitRequest(
-        closet: vm.lastLoaded,
-        weather: weather,
-        look: plan?.look ?? planTypes['일상']!,
-        liked: {for (final i in vm.paletteItems) i.id},
-        recentlyWorn: planVm.wornAround(widget.day, exceptPlan: plan?.id),
-      ),
-      count: 5,
-    );
-    // 같은 날 다른 일정에 이미 정한 코디 — 갈아입지 않는 사람을 위해 그대로 쓸 수 있게 한다
-    final other = planVm
-        .plansOn(widget.day)
-        .where((p) => p.id != plan?.id && _chosenOf(p, closet).isNotEmpty)
-        .firstOrNull;
-
-    return [
-      if (plan != null && plan.outfit.isNotEmpty && chosen.isEmpty)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-          child: Text('정해 둔 옷 중에 옷장에서 사라진 옷이 있어 다시 추천해요.', style: small),
-        ),
-      if (other != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
             children: [
-              Text(
-                "같은 날 '${other.title}' 일정에 입을 옷은 되도록 빼고 골랐어요. "
-                '갈아입지 않는다면 그대로 입어도 돼요.',
-                style: small,
-              ),
-              TextButton.icon(
-                onPressed: _saving
-                    ? null
-                    : () => _wear(_chosenOf(other, closet)),
-                icon: const Icon(Icons.link),
-                label: const Text('같은 옷 그대로 입기'),
-              ),
+              const Icon(Icons.place_outlined, size: 18),
+              const SizedBox(width: 4),
+              Expanded(child: Text('${look.city.name} $detail')),
             ],
           ),
-        ),
-      if (outfits.isEmpty)
-        const _NoOutfit()
-      else
-        _Recommendations(
-          outfits: outfits,
-          saving: _saving,
-          onWear: _wear,
-          onKeep: chosen.isEmpty
-              ? null
-              : () => setState(() => _choosing = false),
-        ),
-    ];
-  }
-}
-
-/// 추천을 한 벌씩 넘겨 본다. 몇 번째인지는 여기서만 쓰는 값이라, 넘길 때 다시 계산하지 않는다.
-class _Recommendations extends StatefulWidget {
-  const _Recommendations({
-    required this.outfits,
-    required this.saving,
-    required this.onWear,
-    this.onKeep,
-  });
-
-  final List<Outfit> outfits;
-  final bool saving;
-  final ValueChanged<List<Item>> onWear;
-  final VoidCallback? onKeep; // 다시 고르다가 원래 코디로 돌아가기
-
-  @override
-  State<_Recommendations> createState() => _RecommendationsState();
-}
-
-class _RecommendationsState extends State<_Recommendations> {
-  int _index = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final saving = widget.saving;
-    final total = widget.outfits.length;
-    final at = _index % total; // 옷장이 바뀌어 추천 수가 줄어도 안전하게
-    final outfit = widget.outfits[at];
-    return AnimatedSwitcher(
-      // 왜 움직이나: '다른 추천'을 눌렀을 때 옷이 정말 바뀌었다는 것을 알아차리게 한다.
-      duration: reduceMotion(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        children: [...previous, ?current],
-      ),
-      child: OutfitCard(
-        key: ValueKey([for (final i in outfit.items) i.id].join('+')),
-        label: total == 1 ? '추천 코디' : '추천 코디 ${at + 1} / $total',
-        outfit: outfit,
-        onFindMissing: () => context.read<HomeTab>().go(HomeTab.shop),
-        actions: [
-          FilledButton(
-            onPressed: saving ? null : () => widget.onWear(outfit.items),
-            child: Text(saving ? '저장하는 중…' : '이걸로 입기'),
-          ),
-          if (total > 1)
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52)),
-              onPressed: saving
-                  ? null
-                  : () => setState(() => _index = (at + 1) % total),
-              child: const Text('다른 추천'),
-            ),
-          if (widget.onKeep != null)
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
-              onPressed: saving ? null : widget.onKeep,
-              child: const Text('그대로 두기'),
-            ),
+          _WeatherFallback(look.city),
         ],
       ),
     );
   }
 }
 
-class _EmptyCloset extends StatelessWidget {
-  const _EmptyCloset();
+/// 도감의 옷 사진으로 만든 예시 한 벌 — 내 옷이 아니라고 적어 둔다
+class _ExampleOutfit extends StatelessWidget {
+  const _ExampleOutfit({required this.onTap});
 
-  @override
-  Widget build(BuildContext context) => _Prompt(
-    title: '옷장이 비어 있어요',
-    message: '사진을 찍거나 링크를 붙여 넣어 옷을 담으면, 날씨와 일정에 맞춰 골라 드려요.',
-    button: '옷장으로 가기',
-    onPressed: () => context.read<HomeTab>().go(HomeTab.closet),
-  );
-}
-
-/// 신발만 있는 옷장처럼, 한 벌의 바탕이 될 옷이 없을 때
-class _NoOutfit extends StatelessWidget {
-  const _NoOutfit();
-
-  @override
-  Widget build(BuildContext context) => _Prompt(
-    title: '아직 맞출 수 있는 코디가 없어요',
-    message: '상의나 하의, 원피스가 하나라도 있으면 추천할 수 있어요.',
-    button: '쇼핑에서 살펴보기',
-    onPressed: () => context.read<HomeTab>().go(HomeTab.shop),
-  );
-}
-
-class _Prompt extends StatelessWidget {
-  const _Prompt({
-    required this.title,
-    required this.message,
-    required this.button,
-    required this.onPressed,
-  });
-
-  final String title;
-  final String message;
-  final String button;
-  final VoidCallback onPressed;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: theme.cardTheme.color,
-      borderRadius: BorderRadius.circular(28),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            Icon(Icons.checkroom, size: 44, color: theme.colorScheme.primary),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium,
+    Item? of(String category) =>
+        catalogItems.where((i) => i.category == category).firstOrNull;
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, box) => Center(
+          child: SizedBox(
+            width: math.min(box.maxWidth, box.maxHeight * 1.3),
+            height: box.maxHeight,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: OutfitCollage([
+                    for (final c in const ['아우터', '상의', '하의', '신발']) ?of(c),
+                  ], onTap: (_) => onTap()),
+                ),
+                const Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: StickerTag('예시 사진이에요', tilt: 4, light: true),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 18),
-            FilledButton(onPressed: onPressed, child: Text(button)),
-          ],
+          ),
         ),
       ),
     );

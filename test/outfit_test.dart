@@ -1,7 +1,6 @@
-// 코디 추천 규칙 테스트 — 씨앗 옷장(demoItems)으로 실제 날씨 · 일정을 넣어 보고, 규칙이 늘 지켜지는지 본다.
+// 코디 추천 규칙 테스트 — 고정한 옷장(sampleItems)으로 실제 날씨 · 일정을 넣어 보고, 규칙이 늘 지켜지는지 본다.
 import 'dart:math';
 
-import 'package:codi_palette/data/memory_item_repository.dart';
 import 'package:codi_palette/logic/josa.dart';
 import 'package:codi_palette/logic/outfit.dart';
 import 'package:codi_palette/logic/style_profile.dart';
@@ -11,7 +10,163 @@ import 'package:codi_palette/models/weather.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
 
-final owned = demoItems.where((i) => i.owned).toList();
+/// 추천 · 쇼핑 테스트가 같이 쓰는 옷 15벌 (마지막은 살까 고민 중).
+/// 데모 데이터가 늘어도 기대한 추천이 바뀌지 않게 여기에 고정한다.
+const sampleItems = [
+  Item(
+    id: '1',
+    name: '오트밀 니트',
+    category: '상의',
+    code: 'KNT-204',
+    hex: '#E4DED4',
+    note: '데일리 기본.',
+    warmth: 3,
+    look: '단정',
+  ),
+  Item(
+    id: '2',
+    name: '블랙 롱코트',
+    category: '아우터',
+    code: 'OUT-318',
+    hex: '#26272B',
+    note: '겨울 메인 아우터.',
+    warmth: 3,
+    look: '단정',
+  ),
+  Item(
+    id: '3',
+    name: '차콜 와이드 슬랙스',
+    category: '하의',
+    code: 'PNT-900',
+    hex: '#4A4D54',
+    note: '어디든 무난.',
+    warmth: 2,
+    look: '포멀',
+  ),
+  Item(
+    id: '4',
+    name: '화이트 셔츠',
+    category: '상의',
+    code: 'SHT-101',
+    hex: '#F4F4F1',
+    note: '',
+    warmth: 1,
+    look: '포멀',
+  ),
+  Item(
+    id: '5',
+    name: '버터 니트',
+    category: '상의',
+    code: 'KNT-507',
+    hex: '#ECE2B4',
+    note: '은은한 포인트.',
+    warmth: 3,
+    look: '단정',
+  ),
+  Item(
+    id: '6',
+    name: '워싱 데님',
+    category: '하의',
+    code: 'DNM-221',
+    hex: '#9FB1C7',
+    note: '봄·가을.',
+    warmth: 2,
+    look: '캐주얼',
+  ),
+  Item(
+    id: '7',
+    name: '블랙 로퍼',
+    category: '신발',
+    code: 'SHO-330',
+    hex: '#2D2D30',
+    note: '어디든 깔끔하게.',
+    warmth: 2,
+    look: '단정',
+  ),
+  Item(
+    id: '8',
+    name: '라일락 가디건',
+    category: '상의',
+    code: 'KNT-414',
+    hex: '#CBC3DB',
+    note: '포인트 상의.',
+    warmth: 2,
+    look: '단정',
+  ),
+  Item(
+    id: '9',
+    name: '세이지 카고 팬츠',
+    category: '하의',
+    code: 'PNT-620',
+    hex: '#A9B2A1',
+    note: '편하고 넉넉한 핏.',
+    warmth: 2,
+    look: '캐주얼',
+  ),
+  Item(
+    id: '10',
+    name: '라이트그레이 코트',
+    category: '아우터',
+    code: 'OUT-511',
+    hex: '#C5C8CD',
+    note: '격식 있는 날.',
+    warmth: 2,
+    look: '포멀',
+  ),
+  Item(
+    id: '11',
+    name: '멜란지 맨투맨',
+    category: '상의',
+    code: 'SWT-115',
+    hex: '#B7BABF',
+    note: '편한 날.',
+    warmth: 2,
+    look: '캐주얼',
+  ),
+  Item(
+    id: '12',
+    name: '실버 스니커즈',
+    category: '신발',
+    code: 'SHO-102',
+    hex: '#DADDE1',
+    note: '',
+    warmth: 2,
+    look: '캐주얼',
+  ),
+  Item(
+    id: '13',
+    name: '스카이 숏패딩',
+    category: '아우터',
+    code: 'OUT-720',
+    hex: '#B7CADA',
+    note: '한파용.',
+    warmth: 3,
+    look: '캐주얼',
+  ),
+  Item(
+    id: '14',
+    name: '네이비 머플러',
+    category: '포인트',
+    code: 'ACC-041',
+    hex: '#3B4660',
+    note: '목이 추운 날.',
+    warmth: 3,
+    look: '단정',
+  ),
+  Item(
+    id: '15',
+    name: '버건디 니트',
+    category: '상의',
+    code: '',
+    hex: '#7A3B45',
+    note: '살까 고민 중.',
+    warmth: 3,
+    look: '단정',
+    owned: false,
+  ),
+];
+
+final owned = sampleItems.where((i) => i.owned).toList();
 
 DayWeather sky(
   double high,
@@ -106,7 +261,16 @@ void main() {
         }
       }
       final casual = ask('캐주얼', sky(17, 11, code: 61)).first;
-      expect(casual.cautions, contains('쌀쌀할 수 있으니 얇은 겉옷을 챙기세요'));
+      // 조금 갖춰 보여도 비 오는 날엔 얇은 코트를 걸친다. 패딩뿐이면 안 입고 알린다
+      expect(names(casual).first, '라이트그레이 코트');
+      final padded = [
+        for (final i in owned)
+          if (i.name != '라이트그레이 코트') i,
+      ];
+      expect(
+        ask('캐주얼', sky(17, 11, code: 61), closet: padded).first.cautions,
+        contains('쌀쌀할 수 있으니 얇은 겉옷을 챙기세요'),
+      );
       expect(casual.cautions, contains('실버 스니커즈는 밝은색이라 젖으면 얼룩질 수 있어요'));
     });
 
@@ -128,7 +292,11 @@ void main() {
         expect(names(best), containsAll(['멜란지 맨투맨', '실버 스니커즈']));
         expect(best.cautions.join(), contains('운동복이 아니라'));
         expect(best.reasons.join(), isNot(contains('운동 분위기')));
-        expect(best.cautions.join(), contains('움직이면 조금 더울 수 있어요'));
+        // 쌀쌀한 날의 긴바지는 덥다고 하지 않는다
+        expect(
+          best.cautions.contains('세이지 카고 팬츠는 움직이면 조금 더울 수 있어요'),
+          w == warm,
+        );
       }
     });
 
@@ -214,7 +382,9 @@ void main() {
           if (warmthTargetFor(w).outer == 0 && must?.category != '아우터') {
             expect(cats, isNot(contains('아우터')));
           }
-          expect(o.score, lessThanOrEqualTo(all.first.score));
+          // 날씨 · 자리에 덜 어긋난 것이 먼저, 그다음이 점수
+          expect(o.rank, lessThanOrEqualTo(all.first.rank));
+          expect(o.off, greaterThanOrEqualTo(all.first.off));
           expect(
             bodies.add(
               [
@@ -262,15 +432,15 @@ void main() {
     });
 
     test('살까 고민 중인 옷은 섞여 있어도 쓰지 않고, 꼭 넣을 때만 쓴다', () {
-      final burgundy = demoItems.last;
+      final burgundy = sampleItems.last;
       expect(burgundy.owned, isFalse);
       for (final look in itemLooks) {
-        for (final o in ask(look, cold, closet: demoItems)) {
+        for (final o in ask(look, cold, closet: sampleItems)) {
           expect(names(o), isNot(contains('버건디 니트')));
         }
       }
       expect(
-        names(ask('단정', cold, closet: demoItems, must: burgundy).first),
+        names(ask('단정', cold, closet: sampleItems, must: burgundy).first),
         contains('버건디 니트'),
       );
     });
@@ -287,6 +457,23 @@ void main() {
       final first = ids(twins);
       for (var seed = 0; seed < 5; seed++) {
         expect(ids([...twins]..shuffle(Random(seed))), first);
+      }
+    });
+
+    test('이유를 빼고 세어도 같은 코디를 같은 순서로 준다', () {
+      for (final look in itemLooks) {
+        for (final w in [freezing, cold, mild, hot]) {
+          final full = ask(look, w, count: 50);
+          final quick = recommendOutfits(
+            OutfitRequest(closet: owned, weather: w, look: look),
+            count: 50,
+            explain: false,
+          );
+          expect(quick.map(names), full.map(names));
+          expect(quick.map((o) => o.score), full.map((o) => o.score));
+          expect(quick.map((o) => o.missing), full.map((o) => o.missing));
+          expect(quick.expand((o) => [...o.reasons, ...o.cautions]), isEmpty);
+        }
       }
     });
 
@@ -351,8 +538,252 @@ void main() {
     test('하트를 누른 옷을 먼저 고르고 이유에 적는다', () {
       final o = ask('단정', cold, liked: {'5'}).first;
       expect(names(o), contains('버터 니트'));
-      expect(o.reasons, contains('하트를 누른 옷을 넣었어요'));
-      expect(ask('단정', cold).first.reasons.join(), isNot(contains('하트')));
+      expect(o.reasons, contains('최애 옷을 넣었어요'));
+      expect(ask('단정', cold).first.reasons.join(), isNot(contains('최애')));
+    });
+  });
+
+  group('날씨가 먼저다', () {
+    Item outer(String name, {int warmth = 1, String look = '캐주얼'}) =>
+        item(name, '아우터', warmth: warmth, look: look).copyWith(name: name);
+    Item named(String name, String category, {int warmth = 2}) =>
+        item(name, category, warmth: warmth).copyWith(name: name);
+    final base = [
+      item('t', '상의', warmth: 1),
+      item('t2', '상의', warmth: 2),
+      item('b', '하의'),
+      item('s', '신발'),
+    ];
+    final breezy = sky(22, 14, wind: 32);
+
+    test('같은 19°라도 바람이 불면 바람을 막는 겉옷을 입는다', () {
+      final closet = [
+        ...base,
+        outer('베이지 가디건'),
+        outer('네이비 바람막이'),
+        outer('크림 플리스'),
+      ];
+      final calm = ask('캐주얼', warm, closet: closet).first;
+      expect(names(calm), isNot(contains(contains('바람막이'))));
+      expect([...calm.reasons, ...calm.cautions].join(), isNot(contains('바람')));
+
+      // 가디건에 하트를 눌렀어도 바람이 먼저다
+      final o = ask('캐주얼', breezy, closet: closet, liked: {'베이지 가디건'}).first;
+      expect(names(o).first, '네이비 바람막이');
+      expect(o.off, 0);
+      expect(o.reasons.first, '바람이 세요(최대 9m/s) — 바람을 막는 바람막이를 골랐어요');
+      expect(dressAdvice(breezy), '바람이 세요. 얇은 겉옷을 하나 걸치세요.');
+      final light = sky(24, 16, wind: 26); // 기온만 보면 겉옷이 필요 없는 날
+      expect(dressAdvice(light), '바람이 조금 세요. 바람을 막을 얇은 겉옷을 하나 걸치세요.');
+      expect(names(ask('캐주얼', light, closet: closet).first).first, '네이비 바람막이');
+
+      // 가디건뿐이면 입되, 바람이 든다고 말한다
+      final only = ask('캐주얼', breezy, closet: [...base, outer('베이지 가디건')]);
+      expect(
+        only.first.cautions,
+        contains('바람이 세요(최대 9m/s) — 가디건은 바람이 스며들 수 있어요'),
+      );
+      expect(only.first.reasons.join(), isNot(contains('바람')));
+
+      // 겉옷이 없으면 챙기라고 한다
+      final none = ask('캐주얼', breezy, closet: base).first;
+      expect(none.missing, ['아우터']);
+      expect(none.cautions.join(), contains('바람을 막을 얇은 겉옷을 챙기세요'));
+    });
+
+    test('더운 날은 바람이 불어도 겉옷을 뺀다', () {
+      final closet = [...base, outer('네이비 바람막이')];
+      final o = ask('캐주얼', sky(31, 24, wind: 40), closet: closet).first;
+      expect(names(o), isNot(contains('네이비 바람막이')));
+      expect(o.reasons, contains('더운 날이라 겉옷은 뺐어요'));
+      expect([...o.reasons, ...o.cautions].join(), isNot(contains('바람')));
+      // 가진 겉옷이 없으면 뺐다고 하지 않는다
+      expect(
+        ask('캐주얼', hot, closet: base).first.reasons.join(),
+        isNot(contains('뺐어요')),
+      );
+    });
+
+    test('예보가 없으면 바람 이야기를 하지 않는다', () {
+      final w = sky(22, 14, wind: 40, forecast: false);
+      expect(w.isWindy, isFalse);
+      final o = ask('캐주얼', w, closet: [...base, outer('네이비 바람막이')]).first;
+      expect(names(o), isNot(contains('네이비 바람막이')));
+      expect([...o.reasons, ...o.cautions].join(), isNot(contains('바람')));
+    });
+
+    test('패딩 조끼 · 이름 모를 겉옷은 바람을 막는다고 하지 않는다', () {
+      expect(blocksWind(outer('숏패딩')), isTrue);
+      expect(blocksWind(outer('트렌치코트')), isTrue);
+      expect(blocksWind(outer('블랙 라이더 자켓')), isTrue);
+      expect(blocksWind(outer('패딩 조끼')), isFalse);
+      expect(blocksWind(outer('블랙 자켓')), isFalse);
+      expect(letsWindIn(outer('블랙 자켓')), isFalse);
+      expect(blocksWind(named('데님 코트 셔츠', '상의')), isFalse);
+    });
+
+    test('비 · 눈 · 추위에 곤란한 신발은 뒤로, 부츠는 앞으로', () {
+      final shoes = [
+        named('베이지 스웨이드 로퍼', '신발'),
+        named('네이비 캔버스 스니커즈', '신발'),
+        named('브라운 샌들', '신발', warmth: 1),
+        named('그레이 스니커즈', '신발'),
+        named('블랙 첼시부츠', '신발'),
+      ];
+      List<Item> without(int n) => [
+        ...base.take(3),
+        outer('패딩', warmth: 3),
+        ...shoes.take(n),
+      ];
+      final rain = sky(12, 5, code: 61);
+      for (final w in [rain, sky(1, -6, code: 73)]) {
+        final o = ask('캐주얼', w, closet: without(5), liked: {shoes[0].id}).first;
+        expect(names(o), contains('블랙 첼시부츠'));
+        expect(o.reasons, contains('젖어도 걱정이 적은 첼시부츠를 골랐어요'));
+        expect(
+          names(ask('캐주얼', w, closet: without(4)).first),
+          contains('그레이 스니커즈'),
+        );
+      }
+      final suede = ask('캐주얼', rain, closet: without(1)).first;
+      expect(suede.cautions.join(), contains('베이지 스웨이드 로퍼는 젖기 쉬워요'));
+      final sandal = ask(
+        '캐주얼',
+        cold,
+        closet: [...base.take(3), shoes[2]],
+      ).first;
+      expect(sandal.cautions.join(), contains('브라운 샌들은 이 기온엔 발이 시릴 수 있어요'));
+      // 맑은 여름에는 샌들도 좋다
+      expect(
+        names(ask('캐주얼', hot, closet: [...base.take(3), ...shoes]).first),
+        contains('브라운 샌들'),
+      );
+    });
+
+    test('바람 부는 날 짧은 치마는 조금 뒤로, 입으면 알린다', () {
+      final skirt = named('핑크 미니 치마', '하의');
+      final closet = [...base, outer('네이비 바람막이')];
+      final both = ask('캐주얼', breezy, closet: [...closet, skirt]).first;
+      expect(names(both), isNot(contains('핑크 미니 치마')));
+      final only = ask('캐주얼', breezy, closet: closet, must: skirt).first;
+      expect(
+        only.cautions,
+        contains('바람이 세요(최대 9m/s) — 핑크 미니 치마는 바람에 날릴 수 있어요'),
+      );
+    });
+
+    test('추운 날의 반바지 · 격식 있는 날의 반바지는 뒤로', () {
+      final shorts = named('그레이 반바지', '하의', warmth: 1);
+      for (final look in ['캐주얼', '운동']) {
+        final closet = [...base, outer('숏패딩', warmth: 3), shorts];
+        expect(
+          names(ask(look, sky(9, 2), closet: closet).first),
+          isNot(contains('그레이 반바지')),
+        );
+      }
+      final formal = [...owned, shorts.copyWith(look: '단정')];
+      expect(
+        names(ask('포멀', hot, closet: formal).first),
+        contains('차콜 와이드 슬랙스'),
+      );
+    });
+
+    test('날씨에 맞는 옷이 있으면, 하트 · 색이 좋아도 어긋난 옷이 앞서지 않는다', () {
+      final rnd = Random(3);
+      T pick<T>(List<T> l) => l[rnd.nextInt(l.length)];
+      const kinds = ['상의', '하의', '신발', '아우터'];
+      for (var n = 0; n < 300; n++) {
+        final low = rnd.nextInt(40) - 12.0;
+        final w = sky(
+          low + 8,
+          low,
+          wind: pick(const [0, 30]),
+          code: pick(const [0, 61]),
+        );
+        final t = targetFor(w, '캐주얼');
+        // 딱 맞는 한 벌은 색이 제각각, 어긋난 옷에는 모두 하트
+        final right = [
+          for (final c in kinds)
+            if (c != '아우터' || t.outer > 0)
+              item(
+                '맞음$c',
+                c,
+                warmth: warmthFor(c, t),
+                hex: pick(const ['#D02020', '#20A040', '#2050D0']),
+              ),
+        ];
+        final wrong = [
+          for (final c in kinds)
+            for (final d in const [-1, 1, 2])
+              if (warmthFor(c, t) + d case final v when v >= 1 && v <= 3)
+                item('틀림$c$d', c, warmth: v),
+        ];
+        final best = ask(
+          '캐주얼',
+          w,
+          closet: [...wrong, ...right],
+          liked: {for (final i in wrong) i.id},
+        ).first;
+        for (final i in best.items) {
+          final gap = warmthGap(i, t);
+          // 영하의 보통 바지는 내복을 받쳐 입으면 된다
+          final layered = i.category == '하의' && w.feels < 0 && gap == -1;
+          expect(
+            gap == 0 || layered,
+            isTrue,
+            reason: '${w.feels} ${names(best)}',
+          );
+        }
+        expect(best.off, 0);
+      }
+    });
+
+    test('겉옷 · 신발까지 돌려도 첫 추천은 같고, 같은 조합은 두 번 없다', () {
+      for (final look in itemLooks) {
+        for (final w in [freezing, cold, mild, breezy, hot]) {
+          final r = OutfitRequest(closet: owned, weather: w, look: look);
+          final all = recommendOutfits(r, count: 12, vary: true);
+          expect(names(all.first), names(recommendOutfits(r).first));
+          expect({for (final o in all) names(o).join()}.length, all.length);
+          for (final (n, o) in all.indexed.skip(1)) {
+            expect(o.off, greaterThanOrEqualTo(all[n - 1].off));
+          }
+        }
+      }
+    });
+
+    test('여러 벌을 고정하면 모두 그대로 들어간다', () {
+      final r = OutfitRequest(
+        closet: owned,
+        weather: hot,
+        look: '캐주얼',
+        fixed: [owned[1], owned[4]],
+        mustInclude: owned[2],
+      );
+      final o = recommendOutfits(r).first;
+      expect(names(o).take(3), ['블랙 롱코트', '버터 니트', '차콜 와이드 슬랙스']);
+      expect(o.cautions.first, contains('블랙 롱코트는 더울 수 있어요'));
+    });
+
+    test('체감 온도를 아는 날은 이유에도 적는다', () {
+      final w = DayWeather(
+        date: DateTime(2026, 12, 23),
+        code: 0,
+        high: 1,
+        low: -6,
+        feelsHigh: -4,
+        feelsLow: -11,
+      );
+      expect(ask('단정', w).first.reasons, contains('낮 체감 -4° — 두꺼운 롱코트에 니트'));
+    });
+
+    test('옷 종류 부르기: 자켓은 앞말까지', () {
+      expect(kindOf(outer('네이비 봄버 자켓')), '봄버 자켓');
+      expect(kindOf(outer('플럼 패딩 조끼')), '패딩 조끼');
+      expect(kindOf(outer('블랙 자켓')), '자켓');
+      expect(kindOf(outer('블랙 롱코트')), '롱코트');
+      expect(kindOf(outer('엄마가준제일좋아하는옷')), '아우터');
+      expect(kindOf(outer(' ')), '아우터');
     });
   });
 

@@ -15,6 +15,10 @@ class Item {
     this.warmth = 2,
     this.look = '단정',
     this.owned = true,
+    this.link = '',
+    this.price = '',
+    this.favorite = false,
+    this.wearOn = const [],
   });
 
   /// json-server 0.17은 숫자 id, 1.x는 문자 id를 만든다 → 둘 다 받도록 문자열로 보관
@@ -27,7 +31,11 @@ class Item {
   final String image; // 사진: https 주소 또는 data:image/… (없으면 '')
   final int warmth; // 두께 1 얇음 · 2 보통 · 3 두꺼움
   final String look; // 분위기 (itemLooks 중 하나)
-  final bool owned; // true = 내 옷장, false = 살까 고민 중인 후보
+  final bool owned; // true = 내 옷장, false = 살까 고민 중인 후보 (위시 항아리)
+  final String link; // 상품 페이지 주소 (https만, 없으면 '')
+  final String price; // 가격 글자 그대로 (예: 39,000원, 없으면 '')
+  final bool favorite; // 최애 — 추천에서 조금 더 먼저 고른다
+  final List<String> wearOn; // 이 옷을 입기로 한 날 (YYYY-MM-DD) — 그날 추천에 꼭 넣는다
 
   /// "#RRGGBB" → Color. 형식이 틀리면 회색을 돌려준다(앱을 멈추지 않게).
   Color get swatch {
@@ -52,6 +60,9 @@ class Item {
     final image = json['image'];
     final warmth = json['warmth'];
     final look = json['look'];
+    final link = json['link'];
+    final price = json['price'];
+    final wearOn = json['wearOn'];
     return Item(
       id: '$id',
       name: name,
@@ -63,6 +74,10 @@ class Item {
       warmth: warmth is num ? warmth.round().clamp(1, 3) : 2,
       look: itemLooks.contains(look) ? look as String : '단정',
       owned: json['owned'] != false,
+      link: link is String && link.startsWith('https://') ? link : '',
+      price: price is String ? price : '',
+      favorite: json['favorite'] == true,
+      wearOn: wearOn is List ? [...wearOn.whereType<String>()] : const [],
     );
   }
 
@@ -77,6 +92,10 @@ class Item {
     'warmth': warmth,
     'look': look,
     'owned': owned,
+    'link': link,
+    'price': price,
+    'favorite': favorite,
+    'wearOn': wearOn,
   };
 
   /// 불변 객체 — 바꿀 때는 복사본을 만든다 (14주 copyWith)
@@ -91,6 +110,10 @@ class Item {
     int? warmth,
     String? look,
     bool? owned,
+    String? link,
+    String? price,
+    bool? favorite,
+    List<String>? wearOn,
   }) {
     return Item(
       id: id ?? this.id,
@@ -103,6 +126,10 @@ class Item {
       warmth: warmth ?? this.warmth,
       look: look ?? this.look,
       owned: owned ?? this.owned,
+      link: link ?? this.link,
+      price: price ?? this.price,
+      favorite: favorite ?? this.favorite,
+      wearOn: wearOn ?? this.wearOn,
     );
   }
 }

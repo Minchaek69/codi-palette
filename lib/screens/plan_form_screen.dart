@@ -1,7 +1,10 @@
 // 화면 — 일정 추가/수정 폼: 무엇을 · 언제 · 어디서. 종류가 그날 추천할 옷의 분위기를 정한다.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/catalog.dart';
 import '../models/item.dart';
 import '../models/plan.dart';
 import '../models/weather.dart';
@@ -10,6 +13,7 @@ import '../viewmodels/plan_view_model.dart';
 import '../viewmodels/settings_view_model.dart';
 import '../viewmodels/weather_view_model.dart';
 import '../widgets/app_style.dart';
+import '../widgets/collage.dart';
 import '../widgets/garment.dart';
 import '../widgets/month_calendar.dart';
 import '../widgets/motion.dart';
@@ -24,6 +28,50 @@ IconData planIcon(String type) => switch (type) {
   '운동' => Icons.directions_run,
   '여행' => Icons.luggage_outlined,
   _ => Icons.wb_twilight,
+};
+
+/// 종류마다 보여 줄 예시 옷 — 도감에서 가장 닮은 사진을 찾는다: (이름, 종류, 색, 두께)
+const _samples = {
+  '일상': [
+    ('카멜 후드티', '상의', '#A9774B', 2),
+    ('와이드 데님', '하의', '#4A5B70', 2),
+    ('화이트 스니커즈', '신발', '#EDEDEA', 2),
+  ],
+  '학교·출근': [
+    ('아이보리 니트', '상의', '#E6DAC6', 2),
+    ('하운드투스 슬랙스', '하의', '#5A5650', 2),
+    ('화이트 스니커즈', '신발', '#EDEDEA', 2),
+  ],
+  '발표·면접': [
+    ('네이비 블레이저 자켓', '아우터', '#2A3849', 2),
+    ('다크브라운 슬랙스', '하의', '#3A322E', 2),
+    ('다크브라운 구두', '신발', '#3A2A22', 2),
+  ],
+  '데이트': [
+    ('민트 가디건', '상의', '#B9D2C8', 2),
+    ('블루그레이 치마', '하의', '#7D8996', 2),
+    ('레오파드 플랫슈즈', '신발', '#8A6A4A', 1),
+  ],
+  '모임': [
+    ('버건디 케이블 니트', '상의', '#6B2B38', 3),
+    ('진청 데님', '하의', '#33435A', 2),
+    ('핑크 스니커즈', '신발', '#D9A9B0', 2),
+  ],
+  '경조사': [
+    ('블랙 숏 피코트', '아우터', '#121315', 3),
+    ('다크브라운 슬랙스', '하의', '#3A322E', 2),
+    ('골드 힐', '신발', '#B79A6A', 2),
+  ],
+  '운동': [
+    ('그레이 맨투맨', '상의', '#A6A7A9', 2),
+    ('더스티핑크 스웨트 팬츠', '하의', '#B08A8C', 2),
+    ('블랙 러닝화', '신발', '#2A2B2E', 1),
+  ],
+  '여행': [
+    ('블루 바람막이', '아우터', '#4D6780', 1),
+    ('베이지 조거 팬츠', '하의', '#B9A88C', 2),
+    ('베이지 볼캡', '포인트', '#C7B79C', 1),
+  ],
 };
 
 /// 닫힐 때 저장된 Plan을 돌려준다(취소 · 삭제면 null).
@@ -55,6 +103,8 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
   bool _keepOutfit = false; // 조건이 바뀌어도 정해 둔 코디를 그대로 둘지
   bool _busy = false; // 저장 · 삭제 중
   bool _triedSubmit = false;
+  // 도시 · 메모 칸을 펼쳤는지. 이미 적어 둔 것이 있으면 처음부터 보여 준다
+  late bool _more = _city.isNotEmpty || _note.text.isNotEmpty;
 
   bool get _isNew => widget.initial == null;
 
@@ -92,6 +142,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Paper.sage,
       barrierLabel: '닫기',
       // 왜 움직이나: 적던 폼 위에 잠깐 얹힌 달력이라, 내리면 폼으로 돌아온다는 것을 알려 준다.
       sheetAnimationStyle: reduceMotion(context)
@@ -187,7 +238,10 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
   }
 
   Future<void> _submit() async {
-    setState(() => _triedSubmit = true);
+    setState(() {
+      _triedSubmit = true;
+      if (_validateNote(_note.text) != null) _more = true; // 접힌 칸의 오류도 보이게
+    });
     if (!_formKey.currentState!.validate()) {
       // 제목 칸이 화면 밖이어도 안내가 보이게 그 칸으로 올라간다
       if (_validateTitle(_title.text) != null) _titleFocus.requestFocus();
@@ -253,17 +307,26 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
     final small = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final tileShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-    );
-    final outfit = widget.initial?.outfit ?? const <String>[];
+    final closet = {
+      for (final i in context.watch<ItemViewModel>().lastLoaded) i.id,
+    };
+    // 정해 둔 옷이 남아 있으면 예시 대신 그 옷을 보여 준다
+    final outfit = [
+      for (final id in widget.initial?.outfit ?? const <String>[])
+        if (closet.contains(id)) id,
+    ];
     final side = sideOf(context);
 
     return PopScope(
       canPop: !_busy, // 저장이 끝나기 전에 나가 결과를 놓치지 않게
       child: Scaffold(
+        backgroundColor: Paper.sage,
         appBar: AppBar(
-          title: Text(_isNew ? '일정 추가' : '일정 수정'),
+          toolbarHeight: 52,
+          title: Text(
+            _isNew ? '일정 추가' : '일정 수정',
+            style: theme.textTheme.titleSmall,
+          ),
           actions: [
             if (!_isNew)
               IconButton(
@@ -275,35 +338,44 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
             const SizedBox(width: 8),
           ],
         ),
+        bottomNavigationBar: _saveBar(side),
         body: Form(
           key: _formKey,
           autovalidateMode: _triedSubmit
               ? AutovalidateMode.onUserInteraction
               : AutovalidateMode.disabled,
           child: SingleChildScrollView(
-            // 아래 여백: 실패 안내(SnackBar)가 떠도 저장 버튼을 가리지 않게
-            padding: EdgeInsets.fromLTRB(side, 8, side, 96),
+            padding: EdgeInsets.fromLTRB(side, 0, side, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextFormField(
-                  key: const Key('plan-title'),
-                  controller: _title,
-                  focusNode: _titleFocus,
-                  decoration: const InputDecoration(
-                    labelText: '제목 *',
-                    hintText: '예: 기말 발표',
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.2, // 좁은 폰에서 낱말 가운데가 끊기지 않게
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      '무슨 날이에요?',
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        fontSize: 36,
+                      ),
+                    ),
                   ),
-                  validator: _validateTitle,
                 ),
-                const SizedBox(height: 24),
-                Text('종류', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+                _titleField(theme),
+                const SizedBox(height: 18),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (final t in planTypes.keys)
                       ChoiceChip(
+                        // 누르는 자리를 칩 안에 담아 위아래 틈도 옆 틈과 같게 한다
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 13,
+                        ),
                         avatar: Icon(
                           planIcon(t),
                           size: 18,
@@ -312,91 +384,35 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
                               ? theme.colorScheme.onPrimary
                               : null,
                         ),
-                        label: Text(t),
+                        label: Text(t, style: const TextStyle(height: 1.4)),
                         showCheckmark: false,
                         selected: _type == t,
                         onSelected: (_) => setState(() => _type = t),
                       ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  "$_type에는 '${planTypes[_type]}' 분위기의 옷을 추천해요",
-                  style: small,
-                ),
-                const SizedBox(height: 24),
-                Text('언제', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 8),
-                ListTile(
-                  key: const Key('plan-date'),
-                  tileColor: theme.cardTheme.color,
-                  shape: tileShape,
-                  leading: const Icon(Icons.event_outlined),
-                  title: Text('${_date.year}년 ${dayLabel(_date)}'),
-                  trailing: const Icon(Icons.expand_more),
-                  onTap: _pickDate,
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  key: const Key('plan-all-day'),
-                  tileColor: theme.cardTheme.color,
-                  shape: tileShape,
-                  title: const Text('하루 종일'),
-                  value: _time.isEmpty,
-                  // 끄면 바로 시각을 묻는다. 취소하면 하루 종일로 남는다
-                  onChanged: (allDay) =>
-                      allDay ? setState(() => _time = '') : _pickTime(),
-                ),
-                if (_time.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  ListTile(
-                    key: const Key('plan-time'),
-                    tileColor: theme.cardTheme.color,
-                    shape: tileShape,
-                    leading: const Icon(Icons.schedule),
-                    title: Text(_time),
-                    trailing: const Icon(Icons.expand_more),
-                    onTap: _pickTime,
-                  ),
-                ],
-                const SizedBox(height: 24),
-                DropdownButtonFormField<String>(
-                  key: const Key('plan-city'),
-                  initialValue: _city,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: '도시 (날씨를 볼 곳)'),
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      child: Text('내 기본 도시 (${settings.homeCity.name})'),
-                    ),
-                    for (final c in cities)
-                      DropdownMenuItem(value: c.name, child: Text(c.name)),
-                  ],
-                  onChanged: (v) => setState(() => _city = v ?? ''),
-                ),
                 const SizedBox(height: 16),
-                TextFormField(
-                  key: const Key('plan-note'),
-                  controller: _note,
-                  decoration: const InputDecoration(
-                    labelText: '메모',
-                    hintText: '예: 많이 걷는 날',
+                if (outfit.isEmpty)
+                  _Sample(_type)
+                else ...[
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: PlanOutfit(outfit, size: 96),
+                      ),
+                      const StickerTag('정해 둔 코디', tilt: -4, light: true),
+                    ],
                   ),
-                  maxLines: 3,
-                  validator: _validateNote,
-                ),
-                if (outfit.isNotEmpty) ...[
-                  const SizedBox(height: 24),
-                  Text('정해 둔 코디', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  PlanOutfit(outfit),
                   if (_outfitMayNotSuit(settings)) ...[
                     const SizedBox(height: 8),
                     SwitchListTile(
                       key: const Key('plan-keep-outfit'),
-                      tileColor: theme.cardTheme.color,
-                      shape: tileShape,
+                      tileColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                      ),
                       title: const Text('이 코디 그대로 두기'),
                       subtitle: const Text(
                         '날짜나 종류, 도시가 바뀌어 안 맞을 수 있어요. 끄면 저장할 때 비워요.',
@@ -406,17 +422,19 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
                     ),
                   ],
                 ],
-                const SizedBox(height: 24),
-                FilledButton.icon(
-                  key: const Key('plan-save'),
-                  onPressed: _busy ? null : _submit,
-                  icon: _busy
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check),
-                  label: Text(_busy ? '처리 중…' : '저장'),
+                const SizedBox(height: 4),
+                Text(
+                  "$_type에는 '${planTypes[_type]}' 분위기의 옷을 추천해요",
+                  style: small,
+                ),
+                const SizedBox(height: 20),
+                _when(theme),
+                const SizedBox(height: 4),
+                _moreButton(theme),
+                Visibility(
+                  visible: _more,
+                  maintainState: true, // 접어도 적은 글과 입력 검증이 남는다
+                  child: _moreFields(settings),
                 ),
               ],
             ),
@@ -425,13 +443,223 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
       ),
     );
   }
+
+  /// 제목 — 칸 대신 종이에 바로 크게 적는다. 밑줄 하나로 적는 곳임을 알린다
+  Widget _titleField(ThemeData theme) {
+    const line = UnderlineInputBorder(
+      borderSide: BorderSide(color: inkColor, width: 2),
+    );
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.4,
+      child: TextFormField(
+        key: const Key('plan-title'),
+        controller: _title,
+        focusNode: _titleFocus,
+        style: theme.textTheme.headlineMedium?.copyWith(fontSize: 28),
+        decoration: InputDecoration(
+          hint: Text(
+            '예: 기말 발표',
+            semanticsLabel: '제목, 꼭 적어 주세요. 예: 기말 발표',
+            maxLines: 1,
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontSize: 28,
+              fontWeight: FontWeight.w500,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          filled: false,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          border: line,
+          enabledBorder: line,
+          focusedBorder: line,
+        ),
+        validator: _validateTitle,
+      ),
+    );
+  }
+
+  /// 날짜와 시각은 한 가지 답이라 한 종이에 모은다
+  Widget _when(ThemeData theme) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(22),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        ListTile(
+          key: const Key('plan-date'),
+          contentPadding: const EdgeInsets.fromLTRB(18, 2, 16, 0),
+          title: Text(
+            '${_date.year}년 ${dayLabel(_date)}',
+            style: theme.textTheme.titleMedium,
+          ),
+          trailing: const Icon(Icons.expand_more),
+          onTap: _pickDate,
+        ),
+        if (_time.isNotEmpty)
+          ListTile(
+            key: const Key('plan-time'),
+            contentPadding: const EdgeInsets.fromLTRB(18, 0, 16, 0),
+            title: Text(_time, style: theme.textTheme.headlineMedium),
+            trailing: const Icon(Icons.expand_more),
+            onTap: _pickTime,
+          ),
+        SwitchListTile(
+          key: const Key('plan-all-day'),
+          contentPadding: const EdgeInsets.fromLTRB(18, 0, 12, 2),
+          title: const Text('하루 종일'),
+          value: _time.isEmpty,
+          // 끄면 바로 시각을 묻는다. 취소하면 하루 종일로 남는다
+          onChanged: (allDay) =>
+              allDay ? setState(() => _time = '') : _pickTime(),
+        ),
+      ],
+    ),
+  );
+
+  Widget _moreButton(ThemeData theme) => Semantics(
+    button: true,
+    expanded: _more,
+    child: InkWell(
+      key: const Key('plan-more'),
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() => _more = !_more),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Row(
+          children: [
+            Text('더 적기', style: theme.textTheme.titleMedium),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '도시 · 메모',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Icon(_more ? Icons.expand_less : Icons.expand_more),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _moreFields(SettingsViewModel settings) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      DropdownButtonFormField<String>(
+        key: const Key('plan-city'),
+        initialValue: _city,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: '도시 (날씨를 볼 곳)'),
+        items: [
+          DropdownMenuItem(
+            value: '',
+            child: Text('내 기본 도시 (${settings.homeCity.name})'),
+          ),
+          for (final c in cities)
+            DropdownMenuItem(value: c.name, child: Text(c.name)),
+        ],
+        onChanged: (v) => setState(() => _city = v ?? ''),
+      ),
+      const SizedBox(height: 10),
+      TextFormField(
+        key: const Key('plan-note'),
+        controller: _note,
+        decoration: const InputDecoration(
+          labelText: '메모',
+          alignLabelWithHint: true, // 라벨을 첫 줄에 맞춘다
+          hintText: '예: 많이 걷는 날',
+        ),
+        maxLines: 3,
+        validator: _validateNote,
+      ),
+    ],
+  );
+
+  /// 저장은 늘 화면 아래에 있고, 글자판이 올라오면 그 위로 따라온다
+  Widget _saveBar(double side) => SafeArea(
+    minimum: const EdgeInsets.only(bottom: 12),
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(
+        side,
+        8,
+        side,
+        MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: FilledButton.icon(
+        key: const Key('plan-save'),
+        style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+        onPressed: _busy ? null : _submit,
+        icon: _busy
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.check),
+        label: Text(_busy ? '처리 중…' : '저장'),
+      ),
+    ),
+  );
+}
+
+/// 그 종류에 어울리는 옷 세 벌 — 도감의 사진이라 '예시'라고 적는다
+class _Sample extends StatelessWidget {
+  const _Sample(this.type);
+
+  final String type;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      for (final (name, category, hex, warmth)
+          in _samples[type] ?? _samples['일상']!)
+        ?catalogMatch(
+          Item(
+            id: '',
+            name: name,
+            category: category,
+            hex: hex,
+            warmth: warmth,
+            look: planTypes[type]!,
+          ),
+        ),
+    ];
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 132,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (final (n, i) in items.indexed)
+              Positioned(
+                left: const [0.0, 96.0, 196.0][n],
+                top: const [6.0, 0.0, 40.0][n],
+                width: const [124.0, 118.0, 92.0][n],
+                height: const [120.0, 130.0, 88.0][n],
+                child: Tilted(
+                  const [-6.0, 4.0, -8.0][n],
+                  child: ItemPicture(i),
+                ),
+              ),
+            const Positioned(
+              left: 236,
+              top: 8,
+              child: StickerTag('예시', tilt: 5, light: true),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// 일정에 정해 둔 옷 그림. 옷장에서 지운 옷은 건너뛴다. (일정 화면과 같이 쓴다)
 class PlanOutfit extends StatelessWidget {
-  const PlanOutfit(this.ids, {super.key});
+  const PlanOutfit(this.ids, {super.key, this.size = 60});
 
   final List<String> ids;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -443,10 +671,31 @@ class PlanOutfit extends StatelessWidget {
     return Semantics(
       label: '정해 둔 코디: ${items.map((i) => i.name).join(', ')}',
       excludeSemantics: true,
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [for (final i in items) ItemThumb(i, size: 40)],
+      // 한 줄에 다 들어오게, 자리가 모자라면 스티커끼리 조금씩 겹친다
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final gaps = items.length - 1;
+          final step = gaps == 0
+              ? 0.0
+              : math.min(size + 2, (box.maxWidth - size) / gaps);
+          return SizedBox(
+            width: size + step * gaps,
+            height: size,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                for (final (n, i) in items.indexed)
+                  Positioned(
+                    left: step * n,
+                    child: Tilted(
+                      n.isEven ? -5 : 5,
+                      child: ItemThumb(i, size: size),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

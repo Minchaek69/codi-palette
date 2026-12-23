@@ -33,10 +33,10 @@ Object? decodeResponse(http.Response res) {
   if (res.statusCode < 200 || res.statusCode >= 300) {
     final name = res.request?.url.pathSegments.lastOrNull;
     if (res.statusCode != 404) throw ServerException(res.statusCode);
-    // 옛 db.json에는 plans · looks · profile 칸이 없어 그 주소부터 404가 난다
+    // 옛 db.json에는 plans · looks · profile · diary 칸이 없어 그 주소부터 404가 난다
     throw ServerException(
       404,
-      const {'items', 'plans', 'looks', 'profile'}.contains(name)
+      const {'items', 'plans', 'looks', 'profile', 'diary'}.contains(name)
           ? '서버의 db.json에 $name 칸이 없어요. server 폴더에서 npm run reset을 실행하세요. '
                 '(저장한 내용은 처음 데이터로 돌아가요)'
           : '이미 지워진 항목이에요. 목록을 새로 고쳐 주세요.',

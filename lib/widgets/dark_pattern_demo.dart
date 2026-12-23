@@ -20,7 +20,7 @@ class _DarkPatternDemoState extends State<DarkPatternDemo> {
     final small = Theme.of(context).textTheme.bodySmall;
     final dark = _ExampleCard(
       badge: '다크패턴 예시',
-      badgeColor: Colors.red.shade700,
+      badgeColor: const Color(0xFFA63D3A),
       example: CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         value: _darkChecked,
@@ -35,7 +35,7 @@ class _DarkPatternDemoState extends State<DarkPatternDemo> {
     );
     final honest = _ExampleCard(
       badge: '정직한 버전',
-      badgeColor: Colors.green.shade700,
+      badgeColor: const Color(0xFF3E6B50),
       example: CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         value: _honestChecked,
@@ -81,30 +81,31 @@ class _ExampleCard extends StatelessWidget {
   final String why;
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: badgeColor),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: badgeColor,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(badge, style: const TextStyle(color: Colors.white)),
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(24),
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: badgeColor,
+              borderRadius: BorderRadius.circular(99),
             ),
-            example,
-            Text(why, style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
+            child: Text(
+              badge,
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: Colors.white),
+            ),
+          ),
+          example,
+          Text(why, style: Theme.of(context).textTheme.bodySmall),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

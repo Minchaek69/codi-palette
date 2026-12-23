@@ -10,16 +10,16 @@ void main() {
   test('메모리 Repository: 읽기 → 추가(POST) → 수정(PATCH)', () async {
     final repo = MemoryItemRepository();
 
-    // GET: 처음 데이터 15개 (server/db.seed.json과 같은 색들)
+    // GET: 처음 데이터 62개 (server/db.seed.json과 같은 옷들)
     final first = await repo.fetchAll();
-    expect(first.length, 15);
+    expect(first.length, 62);
 
-    // POST: 새 id가 붙어서 돌아오고, 다시 읽으면 16개
+    // POST: 새 id가 붙어서 돌아오고, 다시 읽으면 63개
     final created = await repo.create(
       const Item(id: '', name: '카키 셔츠', category: '포인트', hex: '#9CAE8E'),
     );
     expect(created.id, isNotEmpty);
-    expect((await repo.fetchAll()).length, 16);
+    expect((await repo.fetchAll()).length, 63);
 
     // PATCH: 같은 id의 값이 바뀐다
     await repo.update(created.copyWith(note: '봄 포인트'));
@@ -31,7 +31,7 @@ void main() {
     await tester.pumpWidget(testApp(items: MemoryItemRepository()));
     await tester.pumpAndSettle();
 
-    expect(find.text('오트밀 니트'), findsOneWidget);
-    expect(find.text('화이트 셔츠'), findsOneWidget);
+    expect(find.text('네이비 울 코트'), findsOneWidget);
+    expect(find.text('카키 케이블 폴라니트'), findsOneWidget);
   });
 }
