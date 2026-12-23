@@ -29,12 +29,14 @@ class OutfitCard extends StatelessWidget {
     this.chosen = false,
     this.reserved = const [],
     this.fresh = const [],
+    this.onTap,
   });
 
   final Outfit outfit;
   final String tag; // 옷에 붙이는 이름표 (예: 14:00 기말 발표)
   final bool chosen; // 고정한 코디인지
   final List<Item> reserved; // 이날 입기로 해 둔 옷 — 그 스티커에 이름표를 붙인다
+  final ValueChanged<Item>? onTap; // 옷을 눌렀을 때 (없으면 상세를 연다)
   final List<Item> fresh; // 아직 없는 옷 — '새 옷' 이름표를 붙인다
 
   /// 이름표를 붙일 자리 (콜라주에서 그 종류의 옷이 놓인 곳. 0~1)
@@ -111,6 +113,7 @@ class OutfitCard extends StatelessWidget {
   Widget _collage(BuildContext context) {
     final collage = OutfitCollage(
       outfit.items,
+      onTap: onTap,
       key: ValueKey([for (final i in outfit.items) i.id].join('+')),
     );
     if (reduceMotion(context)) return collage;

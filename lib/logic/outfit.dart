@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart' show Color, HSVColor;
 import '../models/item.dart';
 import '../models/my_style.dart';
 import '../models/weather.dart';
+import 'dislike.dart';
 import 'josa.dart';
 import 'styling.dart';
 import 'taste.dart';
@@ -36,6 +37,15 @@ class OutfitRequest {
 
   final MyStyle taste; // 내 스타일 — 비어 있으면 점수에 아무것도 더하지 않는다
   final bool free; // 일정이 없는 날 — 좋아하는 옷이면 분위기가 한 단계 달라도 괜찮다
+
+  /// 피할 코디. 위아래를 직접 정해 두었으면 그 뜻을 따른다
+  List<DislikedLook> get _bad {
+    if (taste.disliked.isEmpty) return const [];
+    final k = _kept;
+    return k.containsKey('원피스') || k.containsKey('상의') && k.containsKey('하의')
+        ? const []
+        : taste.disliked;
+  }
 
   /// 종류 → 꼭 넣을 옷
   Map<String, Item> get _kept => {
@@ -396,8 +406,16 @@ List<Outfit> recommendOutfits(
     ...bySlot['포인트']!.take(3),
   ];
 
-  _Set make(List<_Piece> body, [_Used? used]) =>
-      _bestWith(body, outers, shoes, points, used: used, needOuter: needOuter);
+  final bad = r._bad;
+  _Set make(List<_Piece> body, [_Used? used]) => _bestWith(
+    body,
+    outers,
+    shoes,
+    points,
+    used: used,
+    needOuter: needOuter,
+    bad: bad,
+  );
   final picked = vary
       ? _varied(bodies, make, count)
       : _oneEach(bodies, make, count);
@@ -440,6 +458,7 @@ List<_Set> _oneEach(
   final from = <List<_Piece>>[];
   for (final b in bodies) {
     final s = make(b);
+    if (!s.score.isFinite) continue; // 별로라고 한 코디뿐이다
     rest.add(s);
     from.add(b);
   }
@@ -545,6 +564,7 @@ class _Piece {
       off = _offOf(item, r),
       denim = _isDenim(item),
       gym = r.look == '운동',
+      hits = r._bad.isEmpty ? const [] : dislikeHits(item, r._bad),
       styling = _stylingOf(item),
       tone = _toneOf(item);
 
@@ -552,6 +572,7 @@ class _Piece {
   final double score;
   final int off;
   final bool denim, gym;
+  final List<int> hits; // 별로라고 한 코디마다 겹치는 정도
   final Styling styling;
   final _Tone tone;
 
@@ -575,6 +596,7 @@ _Set _bestWith(
   List<_Piece?> shoes,
   List<_Piece?> points, {
   required bool needOuter,
+  required List<DislikedLook> bad,
   _Used? used,
 }) {
   double pair(_Piece? a, _Piece? b) =>
@@ -620,12 +642,20 @@ _Set _bestWith(
         gym: body.first.gym,
       );
       if (used != null && clash > used.clash) continue;
+      final hate = bad.isEmpty
+          ? 0
+          : dislikeCost(bad, [
+              for (final p in [...body, o, s])
+                p == null ? null : (category: p.item.category, hits: p.hits),
+            ]);
+      if (hate == blocked) continue;
       final score =
           base +
           (s?.score ?? 0) +
           withShoes[n] -
           messy(colors + color(s)) -
-          clash;
+          clash -
+          hate;
       final off = bodyOff + (o?.off ?? (bare ? 1 : 0)) + (s?.off ?? 0);
       final repeats = used == null ? 0 : used.of(o) + used.of(s);
       final rank = _rank(off, score) - repeats;

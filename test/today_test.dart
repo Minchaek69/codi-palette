@@ -286,7 +286,7 @@ void main() {
     );
   });
 
-  testWidgets('옷을 누르면 상세가, 도시를 고르면 그 도시의 날씨가 열린다', (tester) async {
+  testWidgets('옷을 누르면 바꿀 옷과 상세가, 도시를 고르면 그 도시의 날씨가 열린다', (tester) async {
     final weather = FakeWeatherRepository();
     await open(tester, weather: weather);
     await tap(tester, '서울');
@@ -297,6 +297,8 @@ void main() {
     final item = cards(tester).first.outfit.items.first;
     await tester.tap(find.bySemanticsLabel('${item.category} ${item.name}'));
     await tester.pumpAndSettle();
+    expect(find.text('${item.category} 바꾸기'), findsOneWidget);
+    await tap(tester, '지금 옷 자세히 보기');
     expect(find.byType(ItemDetailScreen), findsOneWidget);
   });
 

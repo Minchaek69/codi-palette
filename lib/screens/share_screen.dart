@@ -18,6 +18,7 @@ import '../viewmodels/weather_view_model.dart';
 import '../widgets/app_style.dart';
 import '../widgets/collage.dart';
 import '../widgets/garment.dart';
+import '../widgets/look_tools.dart';
 import '../widgets/motion.dart';
 import '../widgets/paper_bits.dart';
 import 'home_shell.dart';
@@ -183,8 +184,8 @@ class _Invite extends StatelessWidget {
   }
 }
 
-/// 그날 날씨 · 자리 · 드레스코드에 맞춰 [closet]에서 고른 코디들
-List<Outfit> suggest(
+/// 그날 날씨 · 자리 · 드레스코드에 맞춰 [closet]에서 고르는 조건
+OutfitRequest askFor(
   BuildContext context, {
   required List<Item> closet,
   required DateTime day,
@@ -193,19 +194,15 @@ List<Outfit> suggest(
   String dress = '',
   MyStyle taste = const MyStyle(), // 상대의 옷장에는 내 스타일을 쓰지 않는다
 }) {
-  final settings = context.read<SettingsViewModel>();
   final DayWeather weather = context.read<WeatherViewModel>().day(
-    settings.cityOf(city),
+    context.read<SettingsViewModel>().cityOf(city),
     day,
   );
-  return recommendOutfits(
-    OutfitRequest(
-      closet: dressCloset(closet, dress),
-      weather: weather,
-      look: look,
-      taste: taste,
-    ),
-    count: 5,
+  return OutfitRequest(
+    closet: dressCloset(closet, dress),
+    weather: weather,
+    look: look,
+    taste: taste,
   );
 }
 
@@ -362,13 +359,15 @@ class _LookView extends StatelessWidget {
       for (final a in o.items)
         for (final b in s.items) itemHarmony(a, b),
     ].fold(0.0, (a, b) => a + b / (o.items.length * s.items.length));
-    final looks = suggest(
+    final request = askFor(
       context,
       closet: closet,
       day: s.day,
       look: '단정',
       taste: mine,
-    )..sort((a, b) => near(b).compareTo(near(a)));
+    );
+    final looks = recommendOutfits(request, count: 6, vary: true)
+      ..sort((a, b) => near(b).compareTo(near(a)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -380,10 +379,13 @@ class _LookView extends StatelessWidget {
         if (looks.isNotEmpty) ...[
           const SizedBox(height: 28),
           Text('같이 입기 좋은 내 코디', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 10),
-          _Look(looks.first.items, height: 280),
-          const SizedBox(height: 14),
-          _WearButton(looks.first.items, s.day),
+          LookPicker(
+            looks: looks,
+            request: request,
+            closet: closet,
+            height: 280,
+            button: (items) => _WearButton(items, s.day),
+          ),
         ],
       ],
     );
@@ -512,42 +514,49 @@ class _InviteViewState extends State<_InviteView> {
     final text = Theme.of(context).textTheme;
     context.watch<WeatherViewModel>();
     final closet = wearableOn(context.watch<ItemViewModel>().lastLoaded, s.day);
-    final items =
-        suggest(
-          context,
-          closet: closet,
-          day: s.day,
-          look: lookFor(s.type, s.mood),
-          city: s.city,
-          dress: s.dress,
-          taste: context.watch<SettingsViewModel>().myStyle,
-        ).firstOrNull?.items ??
-        const <Item>[];
+    final request = askFor(
+      context,
+      closet: closet,
+      day: s.day,
+      look: lookFor(s.type, s.mood),
+      city: s.city,
+      dress: s.dress,
+      taste: context.watch<SettingsViewModel>().myStyle,
+    );
+    final looks = recommendOutfits(request, count: 6, vary: true);
+    Widget add(List<Item> items) => FilledButton(
+      style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+      onPressed: _busy ? null : () => _add(items),
+      child: Text(
+        _busy
+            ? '저장하는 중…'
+            : items.isEmpty
+            ? '내 일정에 넣기'
+            : '이 코디로 일정에 넣기',
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const BigTitle('초대장이 도착했어요'),
         const SizedBox(height: 14),
         _Invite(s),
-        if (items.isNotEmpty) ...[
+        if (looks.isEmpty) ...[
+          const SizedBox(height: 16),
+          add(const []),
+        ] else ...[
           const SizedBox(height: 26),
           Text('내 옷장에서 고른 코디', style: text.titleLarge),
-          if (s.dress.isNotEmpty && !outfitFitsDress(items, s.dress))
-            Text('드레스코드에 맞는 옷이 부족해 비슷한 옷으로 골랐어요.', style: text.bodyMedium),
-          const SizedBox(height: 10),
-          _Look(items, height: 300),
-        ],
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _busy ? null : () => _add(items),
-          child: Text(
-            _busy
-                ? '저장하는 중…'
-                : items.isEmpty
-                ? '내 일정에 넣기'
-                : '이 코디로 일정에 넣기',
+          LookPicker(
+            looks: looks,
+            request: request,
+            closet: closet,
+            note: (items) => s.dress.isEmpty || outfitFitsDress(items, s.dress)
+                ? null
+                : '드레스코드에 맞는 옷이 부족해 비슷한 옷으로 골랐어요.',
+            button: add,
           ),
-        ),
+        ],
       ],
     );
   }
@@ -573,11 +582,14 @@ class _ClosetViewState extends State<_ClosetView> {
     if (_started) return;
     _started = true;
     // 빈 화면에서 시작하지 않게 오늘 날씨에 맞는 한 벌을 먼저 올려 둔다
-    final first = suggest(
-      context,
-      closet: widget.s.items,
-      day: context.read<PlanViewModel>().today,
-      look: '단정',
+    final first = recommendOutfits(
+      askFor(
+        context,
+        closet: widget.s.items,
+        day: context.read<PlanViewModel>().today,
+        look: '단정',
+      ),
+      count: 1,
     ).firstOrNull;
     for (final i in first?.items ?? const <Item>[]) {
       _picked[i.category] = i;

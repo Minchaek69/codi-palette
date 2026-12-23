@@ -12,6 +12,7 @@ import '../logic/josa.dart';
 import '../logic/dress.dart';
 import '../logic/outfit.dart';
 import '../logic/share.dart';
+import '../logic/swap.dart';
 import '../logic/taste.dart';
 import '../logic/wear_log.dart';
 import '../models/item.dart';
@@ -27,6 +28,7 @@ import '../widgets/app_style.dart';
 import '../widgets/buy_notes.dart';
 import '../widgets/city_picker.dart';
 import '../widgets/collage.dart';
+import '../widgets/look_tools.dart';
 import '../widgets/motion.dart';
 import '../widgets/outfit_card.dart';
 import '../widgets/paper_bits.dart' show NameText, keepWords;
@@ -379,6 +381,7 @@ class _DayPage extends StatefulWidget {
 class _DayPageState extends State<_DayPage> {
   // 모두 일정 id를 열쇠로 쓴다 (일정이 없는 날은 '')
   final _turn = <String, int>{};
+  final _swapped = <String, List<Item>>{}; // 한 가지라도 직접 바꾼 코디
   final _saving = <String>{};
   bool _toBuy = false; // '새 옷으로'를 보는 중인지
   final _ways = <String, int>{}; // 새 옷마다 가진 옷과 만들 수 있는 코디 수 (한 번만 센다)
@@ -389,12 +392,15 @@ class _DayPageState extends State<_DayPage> {
     // 날짜가 바뀌면 고르던 상태도 새로 시작한다
     if (old.day != widget.day) {
       _turn.clear();
+      _swapped.clear();
       _saving.clear();
       _ways.clear();
     }
     // 내 스타일을 바꾸고 돌아오면 가장 알맞은 첫 추천부터 보여 준다
-    if (old.taste != widget.taste) {
+    if (old.taste.copyWith(disliked: const []) !=
+        widget.taste.copyWith(disliked: const [])) {
       _turn.clear();
+      _swapped.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) Scrollable.maybeOf(context)?.position.jumpTo(0);
       });
@@ -408,9 +414,36 @@ class _DayPageState extends State<_DayPage> {
       ? l.buys[_at(l)].items
       : l.chosen.isNotEmpty
       ? l.chosen
+      : _mineOf(l) != null
+      ? _mineOf(l)!
       : l.ready && l.outfits.isNotEmpty
       ? l.outfits[_at(l)].items
       : const [];
+
+  /// 직접 바꿔 둔 코디. 그 사이 옷장에서 사라진 옷이 있으면 쓰지 않는다
+  List<Item>? _mineOf(_Look l) {
+    final mine = _swapped[l.id];
+    if (mine == null) return null;
+    final have = {
+      for (final i in context.read<ItemViewModel>().lastLoaded) i.id,
+    };
+    return mine.every((i) => have.contains(i.id)) ? mine : null;
+  }
+
+  /// 누른 옷만 옷장의 다른 옷으로. 고정한 코디면 바꾼 대로 다시 고정한다
+  Future<void> _swap(_Look l, List<Item> items, Item old) async {
+    final next = await showSwapSheet(
+      context,
+      request: l.request,
+      closet: wearableOn(context.read<ItemViewModel>().lastLoaded, widget.day),
+      items: items,
+      old: old,
+    );
+    if (next == null || !mounted) return;
+    final mine = swapped(items, old, next);
+    if (l.chosen.isNotEmpty) return _wear(l, mine);
+    setState(() => _swapped[l.id] = mine);
+  }
 
   /// 이 코디로 고정한다 — 일정에 저장되어 앱을 껐다 켜도 그대로다
   Future<void> _wear(_Look look, List<Item> items) => _write(
@@ -503,6 +536,7 @@ class _DayPageState extends State<_DayPage> {
               onChanged: (v) => setState(() {
                 _toBuy = v;
                 _turn.clear();
+                _swapped.clear();
               }),
             ),
           ),
@@ -666,11 +700,13 @@ class _DayPageState extends State<_DayPage> {
     required String title,
     required String message,
     required String button,
-    required int tab,
+    int tab = HomeTab.closet,
+    VoidCallback? onPressed, // 없으면 그 탭으로 간다
     List<Widget> before = const [],
     List<Widget> notes = const [],
   }) {
-    void go() => context.read<HomeTab>().go(tab);
+    void go() =>
+        onPressed == null ? context.read<HomeTab>().go(tab) : onPressed();
     return _Part(
       before: before,
       stage: _ExampleOutfit(onTap: go),
@@ -744,7 +780,12 @@ class _DayPageState extends State<_DayPage> {
       );
       return _Part(
         before: before,
-        stage: OutfitCard(outfit: outfit, tag: tag, chosen: true),
+        stage: OutfitCard(
+          outfit: outfit,
+          tag: tag,
+          chosen: true,
+          onTap: saving ? null : (i) => _swap(l, l.chosen, i),
+        ),
         actions: [
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
@@ -810,6 +851,18 @@ class _DayPageState extends State<_DayPage> {
     ];
     final total = l.outfits.length;
     // 신발만 있는 옷장처럼, 한 벌의 바탕이 될 옷이 없을 때
+    if (total == 0 && widget.taste.disliked.isNotEmpty) {
+      return _prompt(
+        title: '보여 드릴 코디가 없어요',
+        message: '별로라고 한 코디를 모두 빼고 나니 남은 것이 없어요.',
+        button: '뺀 코디 다시 보기',
+        onPressed: () => context.read<SettingsViewModel>().setMyStyle(
+          widget.taste.copyWith(disliked: const []),
+        ),
+        before: before,
+        notes: twin,
+      );
+    }
     if (total == 0) {
       return _prompt(
         title: '아직 맞출 수 있는 코디가 없어요',
@@ -820,7 +873,10 @@ class _DayPageState extends State<_DayPage> {
         notes: twin,
       );
     }
-    final found = _withReserved(l, l.outfits[_at(l)]);
+    final own = _mineOf(l);
+    final found = own == null
+        ? _withReserved(l, l.outfits[_at(l)])
+        : Outfit(items: own, score: 0);
     // 내 스타일을 따른 까닭은 접어 두지 않고 바로 보여 준다
     final mine = tasteReason(found.items, widget.taste);
     final outfit = Outfit(
@@ -849,6 +905,7 @@ class _DayPageState extends State<_DayPage> {
             : roomy
             ? '내 스타일 · $style'
             : style,
+        onTap: (i) => _swap(l, found.items, i),
         reserved: [
           for (final i in outfit.items)
             if (l.reserved.any((r) => r.id == i.id)) i,
@@ -870,7 +927,13 @@ class _DayPageState extends State<_DayPage> {
                 ),
               ),
             ),
-            if (total > 1) ...[const SizedBox(width: 10), _shuffle(l, total)],
+            const SizedBox(width: 8),
+            RoundTool(
+              Icons.thumb_down_outlined,
+              '별로예요',
+              saving ? null : () => _dislike(l, outfit.items),
+            ),
+            if (total > 1) ...[const SizedBox(width: 8), _shuffle(l, total)],
           ],
         ),
         if (roomy && asks != null) ...[const SizedBox(height: 10), asks],
@@ -885,12 +948,16 @@ class _DayPageState extends State<_DayPage> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
+        Text('옷을 누르면 그것만 바꿀 수 있어요', style: small),
+        const SizedBox(height: 6),
         OutfitNotes(
           outfit,
           caption: _bound(
             context,
-            '$about · 추천 코디 ${total == 1 ? '' : '${_at(l) + 1} / $total'}'
-                .trim(),
+            own != null
+                ? '$about · 내가 바꾼 코디'
+                : '$about · 추천 코디 ${total == 1 ? '' : '${_at(l) + 1} / $total'}'
+                      .trim(),
           ),
           advice: dressAdvice(l.weather),
           onFindMissing: () => context.read<HomeTab>().go(HomeTab.shop),
@@ -944,7 +1011,13 @@ class _DayPageState extends State<_DayPage> {
                 ),
               ),
             ),
-            if (total > 1) ...[const SizedBox(width: 10), _shuffle(l, total)],
+            const SizedBox(width: 8),
+            RoundTool(
+              Icons.thumb_down_outlined,
+              '별로예요',
+              saving ? null : () => _dislike(l, outfit.items),
+            ),
+            if (total > 1) ...[const SizedBox(width: 8), _shuffle(l, total)],
           ],
         ),
       ],
@@ -973,19 +1046,22 @@ class _DayPageState extends State<_DayPage> {
     );
   }
 
-  Widget _shuffle(_Look l, int total) => IconButton.filled(
-    tooltip: '다른 추천',
-    style: IconButton.styleFrom(
-      fixedSize: const Size.square(56),
-      backgroundColor: Colors.white,
-      foregroundColor: inkColor,
-    ),
-    onPressed: _saving.contains(l.id)
+  // 다시 읽기(새로고침)와 헷갈리지 않게 '섞기' 그림을 쓴다
+  Widget _shuffle(_Look l, int total) => RoundTool(
+    Icons.shuffle,
+    '다른 추천',
+    _saving.contains(l.id)
         ? null
-        : () => setState(() => _turn[l.id] = (_at(l) + 1) % total),
-    // 다시 읽기(새로고침)와 헷갈리지 않게 '섞기' 그림을 쓴다
-    icon: const Icon(Icons.shuffle),
+        : () => setState(() {
+            _swapped.remove(l.id);
+            _turn[l.id] = (_at(l) + 1) % total;
+          }),
   );
+
+  void _dislike(_Look l, List<Item> items) {
+    setState(() => _swapped.remove(l.id));
+    dislikeLook(context, items);
+  }
 
   /// 새 옷을 위시 항아리에. 하나가 실패하면 남은 것만 다시 누르면 된다
   Future<void> _wish(_Look l, List<Item> fresh) async {

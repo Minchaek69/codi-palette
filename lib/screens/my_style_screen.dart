@@ -151,6 +151,26 @@ class _MyStyleScreenState extends State<MyStyleScreen> {
                       _style = _style.copyWith(places: _flip(_style.places, p)),
                 ),
               ),
+              if (_style.disliked.isNotEmpty) ...[
+                const SizedBox(height: 32),
+                _Question(
+                  '별로라고 한 코디',
+                  '${_style.disliked.length}벌은 추천에 나오지 않아요',
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ActionChip(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 14,
+                    ),
+                    label: const Text('모두 다시 보기'),
+                    onPressed: () => setState(
+                      () => _style = _style.copyWith(disliked: const []),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
