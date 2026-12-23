@@ -115,16 +115,17 @@ flowchart LR
 
 | 화면 | 하는 일 | 핵심 요소 |
 |---|---|---|
-| 오늘 | 날씨 + 일정 → 코디 추천, 고정 · 풀기, 내 옷으로 / 새 옷으로 | 추천 이유, 우산 알림, 예보 실패 시 평년 기온 안내 |
+| 오늘 | 날씨 + 일정 → 코디 추천, 옷 하나만 바꾸기, 별로예요, 고정 · 풀기, 내 옷으로 / 새 옷으로 | 추천 이유, 우산 알림, 예보 실패 시 평년 기온 안내 |
 | 옷장 | 오린 옷 / 색 띠 두 가지 모습, 종류 필터, 최애 | FutureBuilder 4상태(로딩 · 오류 · 빈 · 데이터) |
 | 옷 상세 | 색 · 메모 · 입을 날 정하기 · AI 코디 팁(예시) | Provider 공유, Hero 전환 |
 | 옷 추가/수정 | 사진 · 링크, 배경 지우기, 색 읽기, 검증 → POST/PATCH | Form 검증, 다크패턴 비교 |
 | 영감 | 날씨 추천 순서대로 블록 넘기기, 사진 따라 입기 | 블록마다 고정, 동작 줄이기 |
 | 일정 · 일정 폼 | 기온 달력, 시각 · 종류 · 도시 | Form 검증 → POST/PATCH/DELETE |
+| 같이 고르기 | 초대장(드레스코드 · 옷차림)이나 내 옷장을 메시지로 보내고, 받은 초대에 맞는 코디를 내 옷장에서 고르기 | 서버 없이 글자로 주고받기, 옷 하나만 바꾸기 |
 | 가방 싸기 | 여행지 날씨로 챙길 옷과 날마다의 코디, 챙긴 것 표시 | 표시할 때마다 PATCH, 돌려 입기 계산 |
 | 코디 일기 | 전신 사진 오려 붙이기, 글, 종이 색 · 배치 바꾸기 | 끌기 · 확대 · 돌리기, 되돌리기 |
 | 쇼핑 | 위시 항아리, 내 옷장과 비교, 모자란 옷 찾기 | 링크 · 캡처 → 옷 한 벌씩 오리기 |
-| ☰ 메뉴 | 내 스타일 · 옷 하나로 코디 · 세탁법 · 최애 · 색 매칭 · 종류 통계 | Provider 공유 상태, 순수 Dart 색 계산 |
+| ☰ 메뉴 | 같이 고르기 · 내 스타일(여성 / 남성 / 공용) · 옷 하나로 코디 · 세탁법 · 최애 · 색 매칭 · 종류 통계 | Provider 공유 상태, 순수 Dart 색 계산 |
 
 **움직임 하나와 이유** — 옷장의 작은 옷이 상세의 큰 옷으로 이어지는 Hero 전환.
 **왜 움직이나: 방금 누른 옷이 어디로 갔는지 눈으로 따라가게 하려고.** 기기의 '동작 줄이기(Reduce Motion)'가 켜져 있으면
@@ -132,10 +133,10 @@ flowchart LR
 
 ## 5. 검증과 고찰
 
-- **테스트**: 추천 규칙 · 쇼핑 판단 · 폼 검증 · 4상태 · 달력 · Repository를 624개 테스트로 확인합니다. `flutter test` 통과.
+- **테스트**: 추천 규칙 · 쇼핑 판단 · 폼 검증 · 4상태 · 달력 · Repository를 661개 테스트로 확인합니다. `flutter test` 통과.
 - **실행해 본 곳**: 웹(Chrome)과 iOS 시뮬레이터. 실기기 카메라 촬영과 Android 빌드는 아직 확인하지 못했습니다.
 - **데모 영상**: [docs/demo.mp4](docs/demo.mp4) — iOS 시뮬레이터에서 녹화했습니다. 실기기 설치 사진은 아직 없습니다.
-- **사용자 리뷰** (v2.0 '코디 팔레트' 때 받은 것. 실명 대신 "사용자 A"로 기록)
+- **사용자 리뷰** (이전 버전 '코디 팔레트'(태그 `v2.0-codi-palette`) 때 받은 것. 실명 대신 "사용자 A"로 기록)
   - 사용자 A: "옷을 색이랑 같이 보니까 비슷한 옷 찾기 편하다. 색상코드 미리보기 좋음." → 반영: 폼에 실시간 미리보기 유지.
   - 사용자 B: "비슷한 색이랑 어울리는 색이 처음엔 헷갈렸다." → 반영: 매칭 화면에 '비슷한 색 / 어울리는 색' 탭을 나눠 구분.
   - 사용자 C: "종류 통계 재밌다. 옷이 많아지면 목록이 길어질 듯." → 반영: 옷장에 종류 필터 추가.
@@ -186,6 +187,10 @@ flowchart LR
 |---|---|---|
 | ![돌려 입기](docs/screenshots/16_reuse.png) | ![가방 싸기](docs/screenshots/17_pack.png) | ![옷 하나로 코디](docs/screenshots/18_style_one.png) |
 
+| 받은 초대에 맞는 코디 |
+|---|
+| <img src="docs/screenshots/21_invite.png" alt="초대장" width="33%"> |
+
 ## 6. 실행 방법
 
 준비물: Flutter 3.44+, Node.js 18+.
@@ -215,7 +220,7 @@ flutter analyze && flutter test && flutter build web
 - 공식 문서: Flutter https://docs.flutter.dev · provider https://pub.dev/packages/provider · http https://pub.dev/packages/http · json-server 0.17.4 https://github.com/typicode/json-server/tree/v0.17.4
 - 색 거리(redmean): https://www.compuphase.com/cmetric.htm · 색상환 배색(보색·유사색): HSL 기준 직접 구현
 - 날씨: Open-Meteo https://open-meteo.com (CC BY 4.0) · 날씨 코드: WMO 4677
-- **예시 사진** (`assets/closet/`, 모두 배경을 지우고 크기를 줄였습니다)
+- **예시 사진** (`assets/closet/`, 모두 배경을 지우고 크기를 줄였고, 옷은 빛과 주름을 보정했습니다)
   - 신발 · 가방 · 모자 · 머플러 등 소품: Amazon Berkeley Objects, © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) https://amazon-berkeley-objects.s3.amazonaws.com/index.html
   - 옷: clothing-dataset (CC0) https://github.com/alexeygrigorev/clothing-dataset · 고화질 원본 https://www.kaggle.com/datasets/agrigorev/clothing-dataset-full
   - 예시일 뿐 파는 상품이 아니며, 예시 위시의 가격도 지어낸 값입니다.
