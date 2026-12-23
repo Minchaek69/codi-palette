@@ -12,6 +12,7 @@ class Plan {
     this.outfit = const [],
     this.nights = 1,
     this.packed = const [],
+    this.dress = '',
   });
 
   final String id;
@@ -24,6 +25,7 @@ class Plan {
   final List<String> outfit; // 입기로 정한 옷의 id (비어 있으면 아직 안 정함)
   final int nights; // 여행이면 몇 밤 자는지 (0 = 당일)
   final List<String> packed; // 가방에 넣었다고 표시한 옷의 id · 챙길 것의 이름
+  final String dress; // 드레스코드 (lib/logic/dress.dart의 이름, 없으면 '')
 
   /// 이 일정에 어울리는 옷 분위기
   String get look => planTypes[type] ?? '캐주얼';
@@ -42,6 +44,7 @@ class Plan {
     final outfit = json['outfit'];
     final nights = json['nights'];
     final packed = json['packed'];
+    final dress = json['dress'];
     return Plan(
       id: '$id',
       title: title,
@@ -66,6 +69,7 @@ class Plan {
                 if (p != null) '$p',
             ]
           : const [],
+      dress: dress is String ? dress : '',
     );
   }
 
@@ -79,6 +83,7 @@ class Plan {
     'outfit': outfit,
     'nights': nights,
     'packed': packed,
+    'dress': dress,
   };
 
   Plan copyWith({
@@ -92,6 +97,7 @@ class Plan {
     List<String>? outfit,
     int? nights,
     List<String>? packed,
+    String? dress,
   }) => Plan(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -103,6 +109,7 @@ class Plan {
     outfit: outfit ?? this.outfit,
     nights: nights ?? this.nights,
     packed: packed ?? this.packed,
+    dress: dress ?? this.dress,
   );
 }
 

@@ -136,12 +136,12 @@ class StickerTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = light ? inkColor : Colors.white;
+    const fg = inkColor;
     return Tilted(
       tilt,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: light ? Colors.white : inkColor,
+          color: light ? Colors.white : pickedColor,
           borderRadius: BorderRadius.circular(99),
         ),
         child: Padding(

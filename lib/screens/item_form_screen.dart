@@ -80,6 +80,8 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   bool _opening = false; // 붙여 넣은 링크를 여는 중
   late int _warmth = _start?.warmth ?? 2;
   late String _look = _start?.look ?? '단정';
+  // 고르지 않으면 ''로 두고 이름을 보고 정한다
+  late String _wearer = _start?.wearer ?? '';
   late final bool _owned = widget.initial?.owned ?? widget.owned;
 
   // 사용자가 직접 정한 이름 · 색은 사진을 넣어도 바꾸지 않는다
@@ -248,12 +250,14 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     image: _image,
     warmth: _warmth,
     look: _look,
+    wearer: _wearer,
     owned: _owned,
     link: _link.text.trim(),
     price: _price.text.trim(),
     // 이 화면에서 고치지 않는 값도 그대로 돌려보낸다 (빠뜨리면 저장할 때 지워진다)
     favorite: widget.initial?.favorite ?? false,
     wearOn: widget.initial?.wearOn ?? const [],
+    laundry: widget.initial?.laundry ?? '',
   );
 
   Future<void> _submit() async {
@@ -488,6 +492,13 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                     options: {for (final l in itemLooks) l: l},
                     selected: _look,
                     onPick: (v) => setState(() => _look = v),
+                  ),
+                  const SizedBox(height: 8),
+                  _Choices(
+                    title: '대상',
+                    options: {'': '자동', for (final w in wearers) w: w},
+                    selected: _wearer,
+                    onPick: (v) => setState(() => _wearer = v),
                   ),
                   const SizedBox(height: 24),
                   TextFormField(

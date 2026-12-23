@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../logic/share.dart';
 import '../models/item.dart';
 import '../models/plan.dart';
 import '../models/weather.dart';
@@ -21,6 +22,7 @@ import 'diary_screen.dart';
 import 'home_shell.dart';
 import 'pack_screen.dart';
 import 'plan_form_screen.dart';
+import 'share_screen.dart';
 
 /// StatefulWidget: 고른 날짜는 이 화면만 쓰는 값이라 setState로 바꾼다.
 class PlanScreen extends StatefulWidget {
@@ -162,7 +164,7 @@ class _PlanScreenState extends State<PlanScreen> {
   }
 }
 
-/// 맨 아래 한 줄 — 기온이 어디까지, 어느 도시 것인지. 날씨를 못 받으면 다시 시도.
+/// 맨 아래 한 줄 — 날씨 출처. 날씨를 못 받으면 다시 시도.
 class _WeatherNote extends StatelessWidget {
   const _WeatherNote(this.city, {required this.onRefresh});
 
@@ -194,13 +196,14 @@ class _WeatherNote extends StatelessWidget {
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('기온은 약 2주 뒤까지만 보여요', style: style),
-            Text('${city.name} · 날씨: Open-Meteo.com', style: style),
+            Text('날씨: Open-Meteo.com', style: style),
             // 당기기 어려운 마우스 · 화면 읽기 사용자도 다시 읽을 수 있게 글자로도 둔다
             TextButton(
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(64, 48),
+                foregroundColor: style?.color,
+                textStyle: style,
                 alignment: Alignment.centerLeft,
               ),
               onPressed: onRefresh,
@@ -227,6 +230,9 @@ class _DayHeader extends StatelessWidget {
     final vm = context.watch<WeatherViewModel>();
     final today = context.watch<PlanViewModel>().today;
     final w = vm.day(city, day);
+    final plans = context.watch<PlanViewModel>().plansOn(day);
+    // 할 일이 없는 날에는 '일정 추가'가, 있는 날에는 일정과 옷이 먼저 보인다
+    final empty = plans.isEmpty;
     final high = w.high.round(), low = w.low.round();
     final text = w.isForecast
         ? '${city.name} ${w.label} $high° / $low°'
@@ -244,7 +250,8 @@ class _DayHeader extends StatelessWidget {
     // 오늘 탭이 보여 주는 7일 안의 날이면 그날 코디로 바로 간다
     final soon =
         !day.isBefore(today) &&
-        day.isBefore(DateTime(today.year, today.month, today.day + 7));
+        day.isBefore(DateTime(today.year, today.month, today.day + 7)) &&
+        plans.every((p) => p.outfit.isEmpty); // 옷을 정했으면 추천은 필요 없다
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -256,13 +263,15 @@ class _DayHeader extends StatelessWidget {
           children: [
             Text(
               dayLabel(day),
-              style: theme.textTheme.headlineMedium?.copyWith(fontSize: 26),
+              style: theme.textTheme.displaySmall?.copyWith(fontSize: 30),
             ),
             // 떠 있으면 그날의 옷을 가려서, 고른 날짜 옆에 붙여 둔다
             SizedBox(
               height: 48,
               child: FloatingActionButton.extended(
                 heroTag: 'plan-add',
+                backgroundColor: empty ? inkColor : Colors.white,
+                foregroundColor: empty ? Colors.white : inkColor,
                 extendedPadding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
                 extendedIconLabelSpacing: 6,
                 onPressed: onAdd,
@@ -286,7 +295,11 @@ class _DayHeader extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: Icon(
-                        w.isForecast ? w.icon : Icons.cloud_off_outlined,
+                        w.needsUmbrella
+                            ? Icons.umbrella
+                            : w.isForecast
+                            ? w.icon
+                            : Icons.cloud_off_outlined,
                         size: 18,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -341,7 +354,7 @@ class _NoPlans extends StatelessWidget {
   }
 }
 
-/// 시간표의 한 줄 — 왼쪽에 큰 시각, 오른쪽에 제목 · 종류 · 도시 · 메모 · 정해 둔 옷
+/// 일정 하나 — 작은 시각 · 종류, 큰 제목, 그날 입을 옷. 고른 날의 옷이 이 화면의 주인공이다
 class _PlanRow extends StatelessWidget {
   const _PlanRow(this.plan, {required this.onTap});
 
@@ -354,69 +367,81 @@ class _PlanRow extends StatelessWidget {
     final small = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final allDay = plan.time.isEmpty;
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Row(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 80,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.topLeft,
-                child: Text(
-                  allDay ? '하루 종일' : plan.time,
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontSize: allDay ? 17 : 27,
-                    height: allDay ? 1.5 : 1.05,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+            Row(
+              children: [
+                Text(
+                  plan.time.isEmpty ? '하루 종일' : plan.time,
+                  style: small?.copyWith(
+                    color: inkColor,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Icon(planIcon(plan.type), size: 16, color: small?.color),
+                const SizedBox(width: 5),
+                Flexible(child: Text(plan.type, style: small)),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    plan.title,
-                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 19),
-                  ),
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Icon(planIcon(plan.type), size: 16, color: small?.color),
-                      const SizedBox(width: 5),
-                      Flexible(child: Text(plan.type, style: small)),
-                    ],
-                  ),
-                  if (plan.city.isNotEmpty) _PlanCity(plan, style: small),
-                  if (plan.note.isNotEmpty) Text(plan.note, style: small),
-                  if (plan.outfit.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    PlanOutfit(plan.outfit, size: 76),
-                  ],
-                  if (plan.type == '여행') ...[
-                    const SizedBox(height: 10),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(48, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                      ),
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).push(motionRoute<void>(context, PackScreen(plan))),
-                      icon: const Icon(Icons.luggage_outlined, size: 18),
-                      label: const Text('가방 싸기'),
+            const SizedBox(height: 3),
+            Text(
+              plan.title,
+              style: theme.textTheme.titleLarge?.copyWith(fontSize: 22),
+            ),
+            if (plan.city.isNotEmpty) _PlanCity(plan, style: small),
+            if (plan.dress.isNotEmpty)
+              Text('드레스코드 · ${plan.dress}', style: small),
+            if (plan.note.isNotEmpty) Text(plan.note, style: small),
+            if (plan.outfit.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              PlanOutfit(plan.outfit, size: 128),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (plan.type == '여행')
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
                     ),
-                  ],
-                ],
-              ),
+                    onPressed: () => Navigator.of(
+                      context,
+                    ).push(motionRoute<void>(context, PackScreen(plan))),
+                    icon: const Icon(Icons.luggage_outlined, size: 18),
+                    label: const Text('가방 싸기'),
+                  ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    backgroundColor: Colors.white,
+                  ),
+                  onPressed: () => showShareSheet(
+                    context,
+                    Shared(
+                      ShareKind.plan,
+                      title: plan.title,
+                      day: plan.date,
+                      time: plan.time,
+                      type: plan.type,
+                      city: plan.city,
+                      dress: plan.dress,
+                    ),
+                  ),
+                  icon: const Icon(Icons.ios_share, size: 18),
+                  label: const Text('초대 보내기'),
+                ),
+              ],
             ),
           ],
         ),

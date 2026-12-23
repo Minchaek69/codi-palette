@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../data/catalog.dart';
+import '../logic/dress.dart';
 import '../models/item.dart';
 import '../models/plan.dart';
 import '../models/weather.dart';
@@ -96,6 +97,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
     widget.initial?.date ?? widget.date ?? context.read<PlanViewModel>().today,
   );
   late String _time = widget.initial?.time ?? ''; // ''이면 하루 종일
+  late String _dress = widget.initial?.dress ?? ''; // ''이면 드레스코드 없음
   // 목록에 없는 도시 이름이면 기본 도시로 본다 (드롭다운이 멈추지 않게)
   late String _city = cities.any((c) => c.name == widget.initial?.city)
       ? widget.initial!.city
@@ -104,7 +106,8 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
   bool _busy = false; // 저장 · 삭제 중
   bool _triedSubmit = false;
   // 도시 · 메모 칸을 펼쳤는지. 이미 적어 둔 것이 있으면 처음부터 보여 준다
-  late bool _more = _city.isNotEmpty || _note.text.isNotEmpty;
+  late bool _more =
+      _city.isNotEmpty || _note.text.isNotEmpty || _dress.isNotEmpty;
 
   bool get _isNew => widget.initial == null;
 
@@ -134,6 +137,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
         p.outfit.isNotEmpty &&
         (dayKey(p.date) != dayKey(_date) ||
             p.type != _type ||
+            p.dress != _dress ||
             settings.cityOf(p.city).name != settings.cityOf(_city).name);
   }
 
@@ -260,6 +264,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
       outfit: clears ? const [] : widget.initial?.outfit ?? const [],
       nights: widget.initial?.nights ?? 1,
       packed: widget.initial?.packed ?? const [],
+      dress: _dress,
     );
     await _run(
       (vm) => vm.save(plan, isNew: _isNew),
@@ -378,14 +383,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
                           horizontal: 8,
                           vertical: 13,
                         ),
-                        avatar: Icon(
-                          planIcon(t),
-                          size: 18,
-                          // 고른 칩은 먹색이라 그림도 글자처럼 희게
-                          color: _type == t
-                              ? theme.colorScheme.onPrimary
-                              : null,
-                        ),
+                        avatar: Icon(planIcon(t), size: 18, color: inkColor),
                         label: Text(t, style: const TextStyle(height: 1.4)),
                         showCheckmark: false,
                         selected: _type == t,
@@ -417,7 +415,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
                       ),
                       title: const Text('이 코디 그대로 두기'),
                       subtitle: const Text(
-                        '날짜나 종류, 도시가 바뀌어 안 맞을 수 있어요. 끄면 저장할 때 비워요.',
+                        '날짜나 종류, 드레스코드가 바뀌어 안 맞을 수 있어요. 끄면 저장할 때 비워요.',
                       ),
                       value: _keepOutfit,
                       onChanged: (v) => setState(() => _keepOutfit = v),
@@ -533,7 +531,7 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '도시 · 메모',
+                '드레스코드 · 도시 · 메모',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -549,6 +547,24 @@ class _PlanFormScreenState extends State<PlanFormScreen> {
   Widget _moreFields(SettingsViewModel settings) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      Text('드레스코드', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final d in dressCodes.keys)
+            ChoiceChip(
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+              label: Text(d, style: const TextStyle(height: 1.4)),
+              selected: _dress == d,
+              // 다시 누르면 없던 일로
+              onSelected: (on) => setState(() => _dress = on ? d : ''),
+            ),
+        ],
+      ),
+      const SizedBox(height: 16),
       DropdownButtonFormField<String>(
         key: const Key('plan-city'),
         initialValue: _city,

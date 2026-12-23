@@ -3,7 +3,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
-import '../data/catalog_items.dart';
+import '../data/catalog.dart';
 import '../data/photo_picker.dart';
 import '../logic/color_kin.dart';
 import '../logic/style_one.dart';
@@ -240,7 +240,7 @@ class StyleOneViewModel extends ChangeNotifier {
       _looks = styleOne(
         one: o,
         closet: closet,
-        catalog: catalogItems,
+        catalog: catalogFor(taste, closet),
         weather: weather,
         look: planTypes[_outing.planType]!,
         withNew: withNew,

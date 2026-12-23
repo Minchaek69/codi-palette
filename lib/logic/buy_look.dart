@@ -4,6 +4,7 @@ import '../models/item.dart';
 import '../models/weather.dart';
 import 'outfit.dart';
 import 'shopping.dart';
+import 'wearer.dart';
 
 const _kinds = ['아우터', '상의', '하의', '신발'];
 
@@ -23,7 +24,7 @@ List<Outfit> outfitsToBuy(
       if (i.image.isNotEmpty) i.image,
   };
   final shop = [
-    for (final i in catalog)
+    for (final i in wornBy(catalog, wearFor(r.taste, mine)))
       if (!have.contains(i.image)) i.copyWith(owned: true), // 고르는 동안만 내 옷인 셈 친다
   ];
   // 새로 살 옷이라 최애 · 이날 입기로 한 옷 · 다른 날 입은 옷은 따지지 않는다
@@ -37,19 +38,36 @@ List<Outfit> outfitsToBuy(
       liked: r.liked,
     ),
     count: n,
+    vary: true,
   );
 
+  // 앞에서 권한 신발이 또 나오지 않게, 비슷하게 좋은 코디 중 신발이 다른 것을 고른다
+  final shoes = <String>{};
+  String? shoesOf(Outfit o) =>
+      o.items.where((i) => i.category == '신발').firstOrNull?.image;
+  List<Outfit> fresh(List<Item> from) {
+    final all = pick(from, 4);
+    if (all.isEmpty) return const [];
+    final best = all.first.off;
+    final one = all.firstWhere(
+      (o) => o.off <= best && !shoes.contains(shoesOf(o)),
+      orElse: () => all.first,
+    );
+    shoes.add(shoesOf(one) ?? '');
+    return [one];
+  }
+
   final found = <Outfit>[
-    ...pick(shop, 1),
+    ...fresh(shop),
     // 한 가지만 새 옷 — 나머지는 가진 옷을 다시 쓴다
     ...[
       for (final k in _kinds)
-        ...pick([
+        ...fresh([
           for (final i in mine)
             if (i.category != k) i,
           for (final i in shop)
             if (i.category == k) i,
-        ], 1),
+        ]),
     ]..sort((a, b) => b.rank.compareTo(a.rank)),
   ];
   final real = {for (final i in catalog) i.id: i};

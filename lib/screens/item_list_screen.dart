@@ -191,7 +191,7 @@ class _HeartCount extends StatelessWidget {
   ).push(motionRoute<void>(context, const PaletteScreen()));
 }
 
-/// 보기 바꾸기 — 스티커 ↔ 색. 지금 보기는 먹색 동그라미
+/// 보기 바꾸기 — 스티커 ↔ 색. 지금 보기는 회색 동그라미
 class _StyleToggle extends StatelessWidget {
   const _StyleToggle(this.style);
 
@@ -219,8 +219,8 @@ class _StyleToggle extends StatelessWidget {
                 minimumSize: const Size.square(36),
                 fixedSize: const Size.square(36),
                 padding: EdgeInsets.zero,
-                backgroundColor: s == style ? inkColor : Colors.transparent,
-                foregroundColor: s == style ? Colors.white : inkColor,
+                backgroundColor: s == style ? pickedColor : Colors.transparent,
+                foregroundColor: inkColor,
               ),
             ),
           ),
@@ -271,15 +271,15 @@ class _CategoryFilter extends StatelessWidget {
         child: Row(
           children: [
             for (final c in [null, ...itemCategories])
-              // 고른 것만 먹색 알약, 나머지는 종이 위의 글자
+              // 고른 것만 회색 알약, 나머지는 종이 위의 글자
               Semantics(
                 selected: selected == c,
                 child: TextButton(
                   style: TextButton.styleFrom(
                     minimumSize: const Size(48, 40),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    backgroundColor: selected == c ? inkColor : null,
-                    foregroundColor: selected == c ? Colors.white : inkColor,
+                    backgroundColor: selected == c ? pickedColor : null,
+                    foregroundColor: inkColor,
                   ),
                   onPressed: () => onSelected(c),
                   child: Text(

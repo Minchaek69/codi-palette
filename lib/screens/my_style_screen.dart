@@ -122,6 +122,17 @@ class _MyStyleScreenState extends State<MyStyleScreen> {
               const SizedBox(height: 18),
               _StyleGrid(picked: _style.looks, onTap: _pickLook),
               const SizedBox(height: 36),
+              _Question('입는 옷', '고른 쪽과 공용 옷으로만 코디를 맞춰요'),
+              _Chips(
+                all: wearNames,
+                on: (w) => _style.wear == w,
+                // 다시 누르면 고르지 않은 것으로
+                onTap: (w) => setState(
+                  () =>
+                      _style = _style.copyWith(wear: _style.wear == w ? '' : w),
+                ),
+              ),
+              const SizedBox(height: 32),
               _Question('나이대', '비슷한 옷이 여럿일 때 순서를 정하는 데만 조금 써요'),
               _Chips(
                 all: const [...ageGroups, _noAge],

@@ -10,6 +10,7 @@ import '../screens/item_form_screen.dart';
 import '../screens/match_screen.dart';
 import '../screens/my_style_screen.dart';
 import '../screens/palette_screen.dart';
+import '../screens/share_screen.dart';
 import '../screens/style_one_screen.dart';
 import '../viewmodels/item_view_model.dart';
 import '../viewmodels/settings_view_model.dart';
@@ -46,6 +47,7 @@ class _AppDrawerState extends State<AppDrawer> {
   }
 
   static const _pages = [
+    (Icons.people_outline, '같이 고르기', ShareScreen()),
     (Icons.style_outlined, '내 스타일', MyStyleScreen()),
     (Icons.checkroom, '옷 하나로 코디', StyleOneScreen()),
     (Icons.local_laundry_service_outlined, '세탁법', CareScreen()),

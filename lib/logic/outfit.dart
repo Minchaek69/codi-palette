@@ -9,6 +9,7 @@ import '../models/my_style.dart';
 import '../models/weather.dart';
 import 'josa.dart';
 import 'taste.dart';
+import 'wearer.dart';
 
 /// 추천에 필요한 조건 묶음
 class OutfitRequest {
@@ -337,7 +338,9 @@ List<Outfit> recommendOutfits(
   if (!kept.keys.every(_slots.contains)) return const [];
   final target = targetFor(r.weather, r.look);
   final bySlot = <String, List<_Piece>>{for (final s in _slots) s: []};
-  for (final i in r.closet) {
+  // 여성복과 남성복이 한 벌에 섞이지 않게 먼저 거른다. 꼭 넣을 옷이 있으면 그 옷도 함께 본다
+  final wear = wearFor(r.taste, [...r.closet, ...kept.values]);
+  for (final i in wornBy(r.closet, wear)) {
     if (i.owned && !kept.containsKey(i.category)) {
       bySlot[i.category]?.add(_Piece(i, r));
     }
@@ -479,9 +482,11 @@ List<_Set> _varied(
     used.taken.add(next.key);
     used.floor = picked.isEmpty ? next.score - _worthShowing : used.floor;
     picked.add(next);
-    for (final p in [next.outer, ...from, next.shoes].nonNulls) {
+    for (final p in [next.outer, ...from].nonNulls) {
       used.times[p] = used.of(p) + 8;
     }
+    // 신발은 후보가 적어 같은 것이 되풀이되기 쉽다 → 더 많이 미룬다
+    if (next.shoes case final s?) used.times[s] = used.of(s) + 24;
   }
   return picked;
 }

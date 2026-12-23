@@ -9,7 +9,9 @@ import '../data/catalog.dart';
 import '../data/catalog_items.dart';
 import '../logic/buy_look.dart';
 import '../logic/josa.dart';
+import '../logic/dress.dart';
 import '../logic/outfit.dart';
+import '../logic/share.dart';
 import '../logic/taste.dart';
 import '../logic/wear_log.dart';
 import '../models/item.dart';
@@ -33,6 +35,7 @@ import '../widgets/state_views.dart';
 import 'home_shell.dart';
 import 'my_style_screen.dart';
 import 'plan_form_screen.dart';
+import 'share_screen.dart';
 
 /// StatefulWidget: 고른 날짜는 이 화면만 쓰는 값이라 setState로 바꾼다.
 class TodayScreen extends StatefulWidget {
@@ -217,7 +220,8 @@ class _Look {
   String get id => plan?.id ?? '';
   bool get ready => status != WeatherStatus.loading;
   late final request = _ask();
-  late final outfits = recommendOutfits(request, count: 5);
+  // 섞을 때마다 위아래뿐 아니라 겉옷과 신발도 돌아가며 바뀐다
+  late final outfits = recommendOutfits(request, count: 6, vary: true);
   late final buys = outfitsToBuy(request, catalogItems);
 }
 
@@ -293,7 +297,8 @@ List<_Look> _looksOf(BuildContext context, DateTime day) {
         reserved: kept.use,
         leftOut: kept.leftOut,
         ask: () => OutfitRequest(
-          closet: wearableOn(vm.lastLoaded, day), // 세탁 중인 옷은 뺀다
+          // 세탁 중인 옷은 빼고, 드레스코드가 있으면 그 안에서 고른다
+          closet: dressCloset(wearableOn(vm.lastLoaded, day), p?.dress ?? ''),
           weather: weather,
           look: p?.look ?? free.look,
           taste: taste,
@@ -700,7 +705,11 @@ class _DayPageState extends State<_DayPage> {
         ? l.place.isEmpty
               ? '정해 둔 일정이 없어 편한 옷차림으로 골라요'
               : '일정이 없어 ${l.place}에 어울리게'
-        : [if (plan.time.isEmpty) '하루 종일', plan.type].join(' · ');
+        : [
+            if (plan.time.isEmpty) '하루 종일',
+            plan.type,
+            if (plan.dress.isNotEmpty) '드레스코드 ${plan.dress}',
+          ].join(' · ');
     final before = [
       if (n == 1)
         Padding(
@@ -736,8 +745,15 @@ class _DayPageState extends State<_DayPage> {
         before: before,
         stage: OutfitCard(outfit: outfit, tag: tag, chosen: true),
         actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+            onPressed: () => showShareSheet(
+              context,
+              Shared(ShareKind.look, day: widget.day, items: l.chosen),
+            ),
+            child: const Text('이 코디 보내기'),
+          ),
           Align(
-            alignment: Alignment.centerLeft,
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 minimumSize: const Size(48, 48),
@@ -1169,9 +1185,8 @@ class _WeekStrip extends StatelessWidget {
     final count = context.watch<PlanViewModel>().plansOn(d).length;
     final theme = Theme.of(context);
     final on = d == selected;
-    final fg = on ? Colors.white : inkColor;
     final small = theme.textTheme.labelMedium?.copyWith(
-      color: on ? Colors.white : theme.colorScheme.onSurfaceVariant,
+      color: on ? inkColor : theme.colorScheme.onSurfaceVariant,
     );
 
     return Semantics(
@@ -1188,7 +1203,7 @@ class _WeekStrip extends StatelessWidget {
       onTap: () => onSelect(d),
       child: Material(
         key: ValueKey('day-${dayKey(d)}'),
-        color: on ? inkColor : Colors.transparent,
+        color: on ? pickedColor : Colors.transparent,
         borderRadius: BorderRadius.circular(22),
         child: InkWell(
           borderRadius: BorderRadius.circular(22),
@@ -1204,7 +1219,6 @@ class _WeekStrip extends StatelessWidget {
                     Text(
                       '${d.day}',
                       style: theme.textTheme.titleMedium?.copyWith(
-                        color: fg,
                         fontSize: 17,
                       ),
                     ),
@@ -1212,7 +1226,10 @@ class _WeekStrip extends StatelessWidget {
                       Positioned(
                         right: -7,
                         top: 2,
-                        child: CircleAvatar(radius: 2.5, backgroundColor: fg),
+                        child: CircleAvatar(
+                          radius: 2.5,
+                          backgroundColor: inkColor,
+                        ),
                       ),
                   ],
                 ),

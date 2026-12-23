@@ -1,4 +1,4 @@
-// 달력 — 종이 위에 바로 그린 두 주 또는 한 달. 날짜마다 예보 기온과, 정해 둔 옷 스티커(없으면 점)를 단다.
+// 달력 — 종이 위에 바로 그린 두 주 또는 한 달. 두 주는 기온과 일정 점만, 한 달은 정해 둔 옷 스티커를 단다.
 // 일정 화면과 일정 폼의 날짜 고르기가 같이 쓴다. (패키지 없이 PageView로 만든다)
 import 'dart:math' as math;
 
@@ -137,11 +137,14 @@ class _MonthCalendarState extends State<MonthCalendar> {
   /// 한 주의 높이 — 적을 것이 없는 주는 낮게, 기온 · 옷이 있는 주만 그만큼 높게
   double _rowHeight(List<DateTime?> week, TextScaler scaler) {
     final days = week.nonNulls;
-    final temp = days.any((d) => widget.weatherOn(d).isForecast);
-    final sticker = days.any(
-      (d) =>
-          widget.stickerOn?.call(d) != null || widget.diaryOn?.call(d) != null,
-    );
+    final temp = _temps && days.any((d) => widget.weatherOn(d).isForecast);
+    final sticker =
+        _stickers &&
+        days.any(
+          (d) =>
+              widget.stickerOn?.call(d) != null ||
+              widget.diaryOn?.call(d) != null,
+        );
     final dot = days.any((d) => widget.plansOn(d).isNotEmpty);
     final h =
         18 +
@@ -155,7 +158,11 @@ class _MonthCalendarState extends State<MonthCalendar> {
     return math.max(h, 45); // 비어 있어도 손가락으로 누를 만큼
   }
 
-  double get _stickerSize => _small ? 56 : 44;
+  static const _stickerSize = 44.0;
+
+  // 한 칸에 다 넣으면 아래의 고른 날보다 달력이 먼저 보인다 → 두 주는 기온, 한 달은 옷만
+  bool get _stickers => !_small;
+  bool get _temps => _small || widget.stickerOn == null;
 
   @override
   Widget build(BuildContext context) {
@@ -191,7 +198,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
                               TextSpan(
                                 text: ' ${month.year}',
                                 style: TextStyle(
-                                  fontSize: 17,
+                                  fontSize: 14,
                                   letterSpacing: 0,
                                   fontWeight: FontWeight.w500,
                                   color: theme.colorScheme.onSurfaceVariant,
@@ -200,22 +207,21 @@ class _MonthCalendarState extends State<MonthCalendar> {
                             ],
                           ),
                           semanticsLabel: '${month.year}년 ${month.month}월',
-                          style: theme.textTheme.displaySmall?.copyWith(
-                            fontSize: 34,
-                            height: 1.1,
-                          ),
+                          style: theme.textTheme.titleLarge,
                         ),
                       ),
                     ),
                   ),
-                  TextButton(
-                    key: const Key('calendar-today'),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
+                  if (dayKey(widget.selected) != dayKey(widget.today) ||
+                      _page != _pageOf(widget.today))
+                    TextButton(
+                      key: const Key('calendar-today'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: _goToday,
+                      child: const Text('오늘'),
                     ),
-                    onPressed: _goToday,
-                    child: const Text('오늘'),
-                  ),
                   IconButton(
                     tooltip: '이전 달',
                     icon: const Icon(Icons.chevron_left),
@@ -264,7 +270,10 @@ class _MonthCalendarState extends State<MonthCalendar> {
               if (widget.startSmall)
                 TextButton.icon(
                   key: const Key('calendar-fold'),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: theme.colorScheme.onSurfaceVariant,
+                  ),
                   onPressed: () => _fold(!_small),
                   iconAlignment: IconAlignment.end,
                   icon: Icon(
@@ -307,8 +316,12 @@ class _MonthCalendarState extends State<MonthCalendar> {
                           isToday: dayKey(day) == dayKey(widget.today),
                           plans: widget.plansOn(day),
                           weather: widget.weatherOn(day),
-                          sticker: widget.stickerOn?.call(day),
-                          diary: widget.diaryOn?.call(day),
+                          sticker: _stickers
+                              ? widget.stickerOn?.call(day)
+                              : null,
+                          showTemp: _temps,
+                          diary: _stickers ? widget.diaryOn?.call(day) : null,
+                          hasDiary: widget.diaryOn?.call(day) != null,
                           stickerSize: _stickerSize,
                           // 두 주 보기는 달이 바뀔 수 있어 1일에만 달을 붙인다
                           name: _small && day.day == 1
@@ -334,6 +347,8 @@ class _DayCell extends StatelessWidget {
     required this.weather,
     required this.sticker,
     required this.diary,
+    required this.hasDiary,
+    required this.showTemp,
     required this.stickerSize,
     required this.name,
     required this.onTap,
@@ -346,6 +361,8 @@ class _DayCell extends StatelessWidget {
   final DayWeather weather;
   final Item? sticker;
   final DiaryEntry? diary;
+  final bool hasDiary; // 두 주에서는 그림 없이 읽어 주기만 한다
+  final bool showTemp;
   final double stickerSize;
   final String name; // 칸에 적는 날짜
   final VoidCallback onTap;
@@ -369,7 +386,7 @@ class _DayCell extends StatelessWidget {
         plans.isEmpty
             ? '일정 없음'
             : '일정 ${plans.length}개: ${plans.map((p) => p.title).join(', ')}',
-        if (diary != null) '일기 있음',
+        if (hasDiary) '일기 있음',
         if (hasTemp) '최고 ${weather.high.round()}도, 최저 ${weather.low.round()}도',
         if (weather.needsUmbrella) '우산 챙기기',
       ].join(', '),
@@ -405,31 +422,18 @@ class _DayCell extends StatelessWidget {
                 ),
               ),
             ),
-            if (hasTemp)
+            if (hasTemp && showTemp)
               SizedBox(
                 height: scaler.scale(14),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Row(
-                    children: [
-                      if (weather.needsUmbrella)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 2),
-                          child: Icon(
-                            Icons.umbrella,
-                            size: 11,
-                            color: scheme.primary,
-                          ),
-                        ),
-                      Text(
-                        tempRange(weather),
-                        style: TextStyle(
-                          fontSize: 11,
-                          height: 1.2,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    '${weather.high.round()}°',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.2,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),

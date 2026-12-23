@@ -8,6 +8,7 @@ import 'package:codi_palette/screens/home_shell.dart';
 import 'package:codi_palette/screens/plan_form_screen.dart';
 import 'package:codi_palette/viewmodels/plan_view_model.dart';
 import 'package:codi_palette/viewmodels/settings_view_model.dart';
+import 'package:codi_palette/widgets/app_style.dart';
 import 'package:codi_palette/widgets/garment.dart';
 import 'package:codi_palette/widgets/month_calendar.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -126,7 +127,7 @@ void main() {
 
   testWidgets('기온은 예보가 있는 7일에만 보이고, 12월 다음은 이듬해 1월이다', (tester) async {
     await _open(tester, testApp(tab: HomeTab.plan));
-    expect(find.text('5°/-3°'), findsNWidgets(7));
+    expect(find.text('5°'), findsNWidgets(7));
     expect(
       find.descendant(
         of: _day(DateTime(2026, 12, 22)),
@@ -134,11 +135,10 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('기온은 약 2주 뒤까지만 보여요'), findsOneWidget);
 
     await _tap(tester, find.byTooltip('다음 달'));
     expect(find.text('1월 2027'), findsOneWidget);
-    expect(find.text('5°/-3°'), findsNothing);
+    expect(find.text('5°'), findsNothing);
     await _tapDay(tester, DateTime(2027, 1, 31));
     expect(find.textContaining('예보 없음 · 서울 평년 기온'), findsOneWidget);
 
@@ -213,11 +213,14 @@ void main() {
     final bar = tester.getRect(find.byType(NavigationBar)).top;
     expect(tester.getRect(find.text('약속 23')).bottom, lessThan(bar));
     expect(tester.getRect(find.byType(PlanOutfit)).bottom, lessThan(bar));
-    // 스티커는 칸 폭에 가깝게 크다
+    // 고른 날의 옷이 주인공이다 — 두 주 달력에는 옷을 그리지 않고, 펼치면 칸 폭에 가깝게 크다
+    expect(tester.getSize(find.byType(PlanOutfit)).height, greaterThan(100));
     final sticker = find.descendant(
       of: _day(_today),
       matching: find.byType(ItemPicture),
     );
+    expect(sticker, findsNothing);
+    await _tap(tester, _key('calendar-fold'));
     expect(tester.getSize(sticker).shortestSide, greaterThanOrEqualTo(40));
   });
 
@@ -293,6 +296,9 @@ void main() {
       of: _day(d),
       matching: find.byKey(const Key('plan-dot')),
     );
+    // 두 주에서는 정했든 아니든 점만 찍어, 고른 날의 옷이 먼저 보이게 한다
+    expect(dot(decided), findsOneWidget);
+    await _tap(tester, _key('calendar-fold'));
     expect(tester.widget<ItemPicture>(thumb(decided)).item.name, '카멜 코트');
     expect(dot(decided), findsNothing);
     for (final d in [open, _today]) {
@@ -436,7 +442,7 @@ void main() {
     expect(find.textContaining('°'), findsNothing);
     weather.fail = false;
     await _tap(tester, _key('weather-retry'));
-    expect(find.text('5°/-3°'), findsNWidgets(7));
+    expect(find.text('5°'), findsNWidgets(7));
   });
 
   for (final (width, scale) in const [(320.0, 1.6), (360.0, 1.3)]) {
@@ -519,7 +525,7 @@ void main() {
     expect(_key('plan-title').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('고른 종류의 그림이 먹색 칩에서도 보인다', (tester) async {
+  testWidgets('고른 종류의 그림이 회색 칩에서도 보인다', (tester) async {
     await _open(tester, testApp(tab: HomeTab.plan));
     await _tap(tester, find.text('일정 추가'));
     Color? icon(String type) => tester
@@ -530,9 +536,9 @@ void main() {
           ),
         )
         .color;
-    expect(icon('일상'), Colors.white);
+    expect(icon('일상'), inkColor);
     await _tap(tester, find.text('데이트'));
-    expect((icon('일상'), icon('데이트')), (null, Colors.white));
+    expect((icon('일상'), icon('데이트')), (inkColor, inkColor));
   });
 
   testWidgets('움직임 줄이기면 날짜 고르기가 바로 열린다', (tester) async {

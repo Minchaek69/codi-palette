@@ -98,7 +98,10 @@ class _InspireScreenState extends State<InspireScreen> {
       // 세탁 중인 옷은 뺀다
       closet: wearableOn(vm.lastLoaded, context.read<PlanViewModel>().today),
       wishes: vm.wishes,
-      catalog: catalogItems,
+      catalog: catalogFor(
+        context.read<SettingsViewModel>().myStyle,
+        vm.lastLoaded,
+      ),
     ),
   );
 

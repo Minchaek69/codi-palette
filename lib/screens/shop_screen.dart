@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../data/catalog.dart';
 import '../data/catalog_items.dart';
 import '../logic/shopping.dart';
 import '../models/item.dart';
@@ -96,7 +97,7 @@ class _ShopScreenState extends State<ShopScreen> {
       if (!mounted || !_ideasDue || inputs != _inputs) return;
       _ideasDue = false;
       final found = suggestFromCatalog(
-        catalogItems,
+        catalogFor(context.read<SettingsViewModel>().myStyle, closet),
         closet,
         _days,
         wishes: wishes,

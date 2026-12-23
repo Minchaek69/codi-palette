@@ -722,19 +722,20 @@
     },
     {
       "id": 46,
-      "name": "초코 브라운 티셔츠",
+      "name": "체리레드 니트",
       "category": "상의",
       "code": "",
-      "hex": "#442F30",
+      "hex": "#EA294B",
       "note": "",
-      "image": "asset:ts570",
-      "warmth": 1,
+      "image": "asset:ls142",
+      "warmth": 3,
       "look": "캐주얼",
       "owned": true,
       "link": "",
       "price": "",
       "favorite": false,
-      "wearOn": []
+      "wearOn": [],
+      "wearer": "여성"
     },
     {
       "id": 47,
@@ -1006,16 +1007,17 @@
     },
     {
       "id": 2,
-      "title": "크리스마스이브 저녁",
+      "title": "크리스마스 파티",
       "date": "2026-12-24",
       "time": "18:30",
-      "type": "데이트",
+      "type": "모임",
       "city": "",
       "note": "",
+      "dress": "레드 포인트",
       "outfit": [
         "1",
-        "2",
-        "53",
+        "46",
+        "52",
         "16"
       ]
     },

@@ -459,12 +459,13 @@ const demoItems = [
   ),
   Item(
     id: '46',
-    name: '초코 브라운 티셔츠',
+    name: '체리레드 니트',
     category: '상의',
-    hex: '#442F30',
-    image: 'asset:ts570',
-    warmth: 1,
+    hex: '#EA294B',
+    image: 'asset:ls142',
+    warmth: 3,
     look: '캐주얼',
+    wearer: '여성',
   ),
   Item(
     id: '47',

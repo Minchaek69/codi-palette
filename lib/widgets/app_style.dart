@@ -7,6 +7,9 @@ import '../models/weather.dart';
 
 const inkColor = Color(0xFF22252C);
 
+/// 고른 칩 · 이름표의 옅은 회색. 먹색은 화면마다 하나뿐인 주된 버튼에만 쓴다 → 어디를 눌러야 할지 바로 보인다
+const pickedColor = Color(0xFFD5D9E0);
+
 /// 바탕색 — 날씨만 아주 옅게 비친다
 abstract final class Paper {
   static const mist = Color(0xFFF1F3F5); // 오늘 (추운 날) · 기본
@@ -64,10 +67,6 @@ ThemeData buildAppTheme() {
     letterSpacing: -size * 0.03,
     height: 1.2,
   );
-  // 고른 칩은 먹색 바탕에 흰 글자
-  Color onChip(Set<WidgetState> s) =>
-      s.contains(WidgetState.selected) ? Colors.white : inkColor;
-
   return base.copyWith(
     scaffoldBackgroundColor: bg,
     textTheme: text.copyWith(
@@ -129,11 +128,11 @@ ThemeData buildAppTheme() {
     ),
     chipTheme: ChipThemeData(
       color: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? inkColor : card,
+        (s) => s.contains(WidgetState.selected) ? pickedColor : card,
       ),
       labelStyle: TextStyle(
         fontFamily: text.bodyMedium?.fontFamily,
-        color: WidgetStateColor.resolveWith(onChip),
+        color: inkColor,
         fontSize: 14,
         fontWeight: FontWeight.w500,
       ),
