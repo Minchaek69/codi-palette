@@ -20,6 +20,11 @@ class Styling {
       mini = i.category != '신발' && i.name.contains('미니'),
       skirt = i.category == '원피스' || i.name.contains('치마'),
       boots = i.category == '신발' && _boots.hasMatch(i.name),
+      hood = i.category == '상의' && i.name.contains('후드'),
+      jogger = i.category == '하의' && RegExp('조거|트랙|스웨트').hasMatch(i.name),
+      denim = _isDenim(i),
+      biker = i.category == '아우터' && i.name.contains('라이더'),
+      pinafore = i.category == '원피스' && _pinafore.hasMatch(i.name),
       cardigan = i.category == '상의' && i.name.contains('가디건'),
       striped = i.category == '신발' && i.name.contains('라인'),
       runner = i.category == '신발' && _runner.hasMatch(i.name);
@@ -28,8 +33,33 @@ class Styling {
   final int family; // 색 계열 하나를 비트 하나로. 검정 · 흰색 · 회색은 0
   final bool plain; // 검정이나 흰색에 가까워 바탕이 되는 옷
   final int dressy; // 0 운동복 · 1 편한 옷 · 2 단정한 옷 · 3 갖춘 옷
-  final bool wide, loose, neat, mini, skirt, boots, runner, striped, cardigan;
+  final bool wide,
+      loose,
+      neat,
+      mini,
+      skirt,
+      boots,
+      runner,
+      striped,
+      cardigan,
+      biker,
+      pinafore,
+      hood,
+      jogger,
+      denim;
 }
+
+final _pinafore = RegExp('멜빵|뷔스티에|점퍼스커트|오버올');
+final _straps = RegExp('끈|슬립|캐미솔');
+final _bulky = RegExp('가디건|집업|후드|맨투맨|벌룬|케이블|크롭|데님|래글런|루즈|민소매|트랙');
+
+/// 안에 윗옷을 받쳐 입어야 하는 원피스 — 멜빵은 늘, 끈은 덥지 않은 날([high] 24도 아래)에
+bool needsInner(Item i, double high) =>
+    i.category == '원피스' &&
+    (_pinafore.hasMatch(i.name) || _straps.hasMatch(i.name) && high < 24);
+
+/// 원피스 안에 받쳐 입기 좋은 얇고 몸에 맞는 윗옷
+bool isInner(Item i) => i.category == '상의' && !_bulky.hasMatch(i.name);
 
 final _wide = RegExp('와이드|배기|플레어|부츠컷');
 final _loose = RegExp('오버핏|루즈|벌룬|케이블 폴라|후드');
@@ -124,7 +154,7 @@ int stylingCost(
     }
   }
   // 가디건은 그 자체가 걸치는 옷이라, 겉옷 안에 또 입으면 앞섶이 겹쳐 둔해 보인다
-  if (vivid > 0 && top.cardigan && outer != null) cost += 3;
+  if (vivid > 0 && top.cardigan && outer != null) cost += 7;
   // 튀는 옷이 있으면 신발은 검정 · 흰색 · 짙은 갈색으로 눌러 준다
   if (vivid > 0 && shoes != null && !shoes.vivid && shoes.family != 0) {
     cost += 7;
@@ -136,6 +166,23 @@ int stylingCost(
     if (top.loose) cost += 6;
     if (top.neat) cost -= 3;
   }
+  // 색이 있는 윗옷과 아래옷이 서로 다른 계열이면(세이지 + 카키) 데님이 아닌 한 탁하게 섞인다
+  if (vivid == 0 && bottom != null && !bottom.denim && !top.denim) {
+    if (top.family != 0 && bottom.family != 0 && top.family != bottom.family) {
+      cost += 10;
+    }
+  }
+  // 조거 팬츠에 라이더 자켓, 후드티에 치마나 라이더 자켓은 분위기가 따로 논다
+  if ((bottom?.jogger ?? false) && (outer?.biker ?? false)) cost += 10;
+  if (top.hood && (bottom?.skirt ?? false)) cost += 8;
+  if (top.hood && top.family != 0 && (outer?.biker ?? false)) cost += 6;
+  // 러닝화는 운동복에. 색 줄이 있는 운동화는 치마와 어긋난다
+  if (shoes != null) {
+    if (shoes.runner && !(bottom?.jogger ?? false)) cost += 8;
+    if (vivid == 0 && shoes.striped && (bottom?.skirt ?? top.skirt)) cost += 6;
+  }
+  // 귀여운 멜빵 치마에 거친 라이더 자켓은 분위기가 다툰다
+  if (top.pinafore && (outer?.biker ?? false)) cost += 14;
   // 신발에 다른 색 줄이 있으면 튀는 색이 둘로 보인다
   if (vivid > 0 && (shoes?.striped ?? false)) cost += 14;
   // 짧은 치마는 부츠로 무게를 잡고, 치마에 러닝화는 피한다

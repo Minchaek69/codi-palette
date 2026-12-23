@@ -479,6 +479,7 @@ class _DayPageState extends State<_DayPage> {
     final vm = context.read<PlanViewModel>();
     final messenger = ScaffoldMessenger.of(context);
     if (_saving.contains(look.id)) return; // 화면이 바뀌기 전의 두 번째 누름
+    messenger.removeCurrentSnackBar(); // 별로예요 안내가 남아 단추를 가리지 않게
     setState(() => _saving.add(look.id));
     try {
       await write(vm);

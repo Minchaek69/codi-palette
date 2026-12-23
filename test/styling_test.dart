@@ -57,6 +57,54 @@ void main() {
     expect(stylingCostOf([knit, i('블랙 슬랙스', '하의'), i('블랙 로퍼', '신발')]), 0);
   });
 
+  test('멜빵 · 끈 원피스에는 언제나 받쳐 입을 윗옷이 함께 나온다', () {
+    DayWeather day(double high) => DayWeather(
+      date: DateTime(2026, 12, 24),
+      code: 3,
+      high: high,
+      low: high - 6,
+      rainChance: 20,
+    );
+    var seen = 0;
+    for (final high in [4.0, 12.0, 18.0, 22.0, 28.0]) {
+      for (final look in ['캐주얼', '단정', '포멀']) {
+        for (final name in ['블랙 멜빵 원피스', '스트라이프 끈 원피스', '']) {
+          final looks = recommendOutfits(
+            OutfitRequest(
+              closet: _closet,
+              look: look,
+              taste: const MyStyle(wear: '여성'),
+              weather: day(high),
+              mustInclude: name.isEmpty ? null : _wear([name]).single,
+            ),
+            count: 8,
+            vary: name.isEmpty,
+          );
+          expect(looks, isNotEmpty);
+          for (final o in looks) {
+            final dress = o.items.where((i) => needsInner(i, high));
+            if (dress.isEmpty) continue;
+            seen++;
+            expect(o.items.where(isInner), hasLength(1), reason: '$high $look');
+          }
+        }
+      }
+    }
+    expect(seen, greaterThan(20));
+    // 받쳐 입을 옷이 없는 옷장이면 멜빵 원피스를 권하지 않는다
+    final bare = recommendOutfits(
+      OutfitRequest(
+        closet: _wear(['블랙 멜빵 원피스', '블랙 퍼프 원피스', '다크브라운 첼시부츠']),
+        look: '단정',
+        weather: day(18),
+      ),
+    );
+    expect(
+      bare.expand((o) => o.items).any((i) => i.name.contains('멜빵')),
+      isFalse,
+    );
+  });
+
   test('어느 날씨 · 자리에도 어수선한 한 벌은 권하지 않는다', () {
     for (final look in ['캐주얼', '단정', '포멀']) {
       for (final (high, low) in [

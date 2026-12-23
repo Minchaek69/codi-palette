@@ -349,6 +349,7 @@ List<Outfit> recommendOutfits(
   int count = 3,
   bool explain = true,
   bool vary = false,
+  bool layer = true, // 멜빵 · 끈 원피스에 받쳐 입을 윗옷까지 고른다
 }) {
   final kept = r._kept;
   if (!kept.keys.every(_slots.contains)) return const [];
@@ -382,6 +383,17 @@ List<Outfit> recommendOutfits(
       for (final d in bySlot['원피스']!) [d],
     ]);
   }
+  // 받쳐 입을 옷이 없는 멜빵 원피스는 권하지 않는다 (직접 고른 옷이면 그대로 둔다)
+  final inners = !layer
+      ? const <_Piece>[]
+      : kept['상의'] != null
+      ? tops
+      : [
+          for (final i in wornBy(r.closet, wear))
+            if (i.owned && isInner(i)) _Piece(i, r),
+        ];
+  bool bare(List<_Piece> b) => needsInner(b.first.item, r.weather.high);
+  if (!dress && inners.isEmpty) bodies.removeWhere(bare);
   // 원피스로 한 벌이 되면, 위아래 중 하나가 빈 코디는 권하지 않는다
   bool whole(List<_Piece> b) => b.length == 2 || b.first.item.category == '원피스';
   if (bodies.any(whole)) bodies.removeWhere((b) => !whole(b));
@@ -419,6 +431,10 @@ List<Outfit> recommendOutfits(
   final picked = vary
       ? _varied(bodies, make, count)
       : _oneEach(bodies, make, count);
+  for (final p in picked) {
+    if (inners.isEmpty || p.body.first.item.category != '원피스') continue;
+    if (bare(p.body) || kept['상의'] != null) p.inner = _innerFor(p, inners);
+  }
   return [
     for (final p in picked)
       explain
@@ -430,6 +446,15 @@ List<Outfit> recommendOutfits(
               missing: _missing(p.items, noOuter: _noOuter(r)),
             ),
   ];
+}
+
+/// 원피스 안에 받쳐 입을 윗옷 — 그날 기온과 겉옷 · 원피스의 색에 가장 잘 맞는 것
+_Piece _innerFor(_Set p, List<_Piece> inners) {
+  double fit(_Piece i) =>
+      i.rank +
+      _harmony(i.tone, p.body.first.tone) * 8 -
+      stylingCost(i.styling, null, p.outer?.styling, p.shoes?.styling);
+  return inners.reduce((a, b) => fit(b) > fit(a) ? b : a);
 }
 
 /// 더 알맞은 옷이 있으면 아예 빼는 옷 — 추운 날의 반바지 · 매서운 날의 플리스 ·
@@ -544,6 +569,7 @@ class _Set {
   final _Piece? outer, shoes, point;
   final double score;
   final int off;
+  _Piece? inner; // 원피스 안에 받쳐 입는 윗옷
   int clash = 0; // 옷차림 규칙의 감점 (styling.dart)
   int repeats = 0; // 앞에서 이미 쓴 겉옷 · 신발의 감점
 
@@ -551,6 +577,7 @@ class _Set {
   Object get key => (body.first, body.last, outer, shoes);
   List<Item> get items => [
     ?outer?.item,
+    ?inner?.item,
     for (final b in body) b.item,
     ?shoes?.item,
     ?point?.item,

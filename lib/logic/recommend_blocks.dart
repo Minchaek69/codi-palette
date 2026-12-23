@@ -101,6 +101,7 @@ List<BlockIdea> recommendBlocks({
       count: count * 2,
       explain: false,
       vary: true,
+      layer: false, // 블록의 윗옷 자리는 하나다
     );
     found = (outfits: all, request: request);
   }
@@ -170,6 +171,7 @@ _Found _withOneNew(
         count: 3,
         explain: false,
         vary: true,
+        layer: false,
       ))
         (i, o),
   ];

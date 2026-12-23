@@ -52,7 +52,8 @@ class OutfitCollage extends StatelessWidget {
   final double aspectRatio;
   final ValueChanged<Item>? onTap; // 없으면 옷 상세를 연다
 
-  static const _order = ['하의', '원피스', '아우터', '상의', '신발', '포인트'];
+  // 원피스 안에 받쳐 입는 윗옷은 원피스보다 먼저(아래에) 놓는다
+  static const _order = ['하의', '상의', '원피스', '아우터', '신발', '포인트'];
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +134,14 @@ Map<String, _Spot> _spotsFor(List<Item> items) {
       Alignment.topCenter,
     ),
     '상의': (mid - 0.27, 0, 0.54, waist, 6, Alignment.bottomCenter),
-    '원피스': (mid - 0.25, 0.01, 0.50, 0.74, 5, Alignment.topCenter),
+    '원피스': (
+      mid - 0.25,
+      of('상의') == null ? 0.01 : 0.07,
+      0.50,
+      0.68,
+      5,
+      Alignment.topCenter,
+    ),
     '하의': (mid - 0.24, waist - tuck, 0.48, leg, 3, Alignment.topCenter),
     '신발': long
         ? (

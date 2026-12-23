@@ -254,7 +254,13 @@ class _WordBar extends StatelessWidget {
                 backgroundColor: Colors.transparent,
                 labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
                 selectedIndex: tab.index,
-                onDestinationSelected: tab.go,
+                onDestinationSelected: (i) {
+                  // 앞 화면의 안내가 다음 화면의 단추를 가리지 않게 거둔다
+                  if (i != tab.index) {
+                    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+                  }
+                  tab.go(i);
+                },
                 destinations: [
                   for (final (n, word) in destinations.indexed)
                     NavigationDestination(

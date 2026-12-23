@@ -124,6 +124,24 @@ void main() {
       tester.widget<OutfitCard>(find.byType(OutfitCard).first).outfit.items;
 
   for (final size in const [Size(360, 640), Size(390, 844), Size(1280, 800)]) {
+    testWidgets('별로예요 안내는 잠시 뒤 사라지고, 다른 탭으로 가면 바로 사라진다 $size', (tester) async {
+      await open(tester, size: size);
+      await tester.tap(find.byTooltip('별로예요').first);
+      await tester.pumpAndSettle(); // 띠가 다 올라와야 시간을 재기 시작한다
+      expect(find.text('되돌리기'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('되돌리기'), findsNothing);
+
+      await tester.tap(find.byTooltip('별로예요').first);
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(find.text('되돌리기'), findsOneWidget);
+      await tester.tap(find.text('일정').last);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('되돌리기'), findsNothing);
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('별로예요를 누르면 다른 코디가 나오고 되돌릴 수 있다 $size', (tester) async {
       await open(tester, size: size);
       final before = shown(tester);

@@ -1025,7 +1025,7 @@ const catalogItems = <Item>[
   ),
   Item(
     id: 'catalog-dr137',
-    name: '브라운 레이스 원피스',
+    name: '브라운 레이스 끈 원피스',
     category: '원피스',
     hex: '#442E2F',
     image: 'asset:dr137',

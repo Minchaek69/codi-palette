@@ -47,6 +47,7 @@ Future<void> dislikeLook(BuildContext context, List<Item> items) async {
     SnackBar(
       // 이어서 고를 수 있게 단추 위에 띄운다
       behavior: SnackBarBehavior.floating,
+      persist: false, // 되돌리기가 있어도 잠시 뒤 사라져 단추를 가리지 않는다
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 76),
       backgroundColor: Colors.white,
       elevation: 2,
