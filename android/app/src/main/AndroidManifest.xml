@@ -4,7 +4,7 @@
     <!-- usesCleartextTraffic: http://(json-server, PC IP) 허용. 수업용 설정이며 실서비스는 https를 쓴다 -->
     <application
         android:usesCleartextTraffic="true"
-        android:label="같이가자"
+        android:label="코디 팔레트"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

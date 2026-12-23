@@ -1,11 +1,11 @@
 {
-    "name": "같이가자 Gachigaja",
-    "short_name": "같이가자",
+    "name": "코디 팔레트",
+    "short_name": "코디 팔레트",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "GAI3008 기말 시작 템플릿 (3페이지 데모)",
+    "description": "옷을 색과 함께 모으고 어울리는 코디를 찾는 앱 (GAI3008 기말)",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

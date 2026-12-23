@@ -69,7 +69,7 @@ class ErrorView extends StatelessWidget {
 
 /// 빈 상태: 비었다는 사실 + 다음 행동 안내
 class EmptyView extends StatelessWidget {
-  const EmptyView({super.key, this.message = '아직 저장한 장소가 없습니다.'});
+  const EmptyView({super.key, this.message = '아직 저장한 아이템이 없습니다.'});
 
   final String message;
 
@@ -85,7 +85,7 @@ class EmptyView extends StatelessWidget {
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 4),
-            const Text('오른쪽 아래 + 버튼으로 첫 장소를 추가해 보세요.'),
+            const Text('오른쪽 아래 + 버튼으로 첫 아이템을 추가해 보세요.'),
           ],
         ),
       ),

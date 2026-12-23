@@ -26,7 +26,7 @@ class _DarkPatternDemoState extends State<DarkPatternDemo> {
         onChanged: (v) => setState(() => _darkChecked = v ?? false),
         // 작은 회색 글씨 + 무엇에 동의하는지 흐림
         title: Text(
-          '혜택 및 제휴사 정보 수신에 동의합니다',
+          '혜택 및 제휴 브랜드 정보 수신에 동의합니다',
           style: small?.copyWith(color: Colors.grey),
         ),
       ),
@@ -39,7 +39,7 @@ class _DarkPatternDemoState extends State<DarkPatternDemo> {
         contentPadding: EdgeInsets.zero,
         value: _honestChecked,
         onChanged: (v) => setState(() => _honestChecked = v ?? false),
-        title: const Text('(선택) 새 장소 추천 알림 받기'),
+        title: const Text('(선택) 새 옷 입고 알림 받기'),
         subtitle: const Text('주 1회 · 설정에서 언제든 끌 수 있어요'),
       ),
       why: '비어 있는 채로 시작하고, 무엇을 얼마나 받는지 · 끄는 방법을 같은 크기로 보여 줍니다.',

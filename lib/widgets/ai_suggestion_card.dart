@@ -3,16 +3,12 @@
 import 'package:flutter/material.dart';
 
 import '../config.dart';
-import '../models/place.dart';
+import '../models/item.dart';
 
 class AiSuggestionCard extends StatefulWidget {
-  const AiSuggestionCard({
-    super.key,
-    required this.place,
-    this.delay = aiMockDelay,
-  });
+  const AiSuggestionCard({super.key, required this.card, this.delay = aiMockDelay});
 
-  final Place place;
+  final Item card;
   final Duration delay;
 
   @override
@@ -22,17 +18,18 @@ class AiSuggestionCard extends StatefulWidget {
 class _AiSuggestionCardState extends State<AiSuggestionCard> {
   Future<String>? _answer; // null = 아직 안 누름
 
-  /// 미리 준비한 답 (카테고리별). 내 앱의 시나리오에 맞게 바꾼다.
+  /// 미리 준비한 코디 팁 (종류별). 내 앱의 시나리오에 맞게 바꾼다.
   static const _presets = {
-    '카페': '오후 2~4시가 비교적 한산해요. 창가 자리를 노려 보세요.',
-    '식당': '점심 12시 전에 가면 기다리지 않아요. 대표 메뉴부터 드셔 보세요.',
-    '공부': '콘센트 자리는 일찍 찹니다. 90분 공부 후 10분 쉬기를 추천해요.',
-    '산책': '해 지기 30분 전이 가장 좋아요. 편한 신발을 챙기세요.',
+    '상의': '하의는 톤을 낮춰 차분하게. 아우터로 포인트를 주면 완성돼요.',
+    '하의': '상의는 밝게, 신발은 하의와 같은 계열로 떨어뜨리면 깔끔해요.',
+    '아우터': '안은 뉴트럴로 받쳐 주세요. 코트가 포인트면 나머지는 베이직하게.',
+    '신발': '가방·벨트와 색을 맞추면 정돈돼 보여요. 전체 톤과 너무 튀지 않게.',
+    '포인트': '포인트는 한 벌에 한두 개만. 바탕은 뉴트럴로 깔아 주세요.',
   };
 
   Future<String> _fakeAi() async {
     await Future<void>.delayed(widget.delay); // 진짜 AI처럼 기다리는 척
-    return _presets[widget.place.category] ?? '이 장소에서 하고 싶은 일을 메모에 적어 두세요.';
+    return _presets[widget.card.category] ?? '바탕을 먼저 정하고, 포인트는 한두 개만 더해 보세요.';
   }
 
   @override
@@ -47,14 +44,14 @@ class _AiSuggestionCardState extends State<AiSuggestionCard> {
               children: [
                 Icon(Icons.auto_awesome),
                 SizedBox(width: 8),
-                Text('AI 한 줄 팁 (예시)'),
+                Text('AI 코디 팁 (예시)'),
               ],
             ),
             const SizedBox(height: 12),
             if (_answer == null)
               OutlinedButton(
                 onPressed: () => setState(() => _answer = _fakeAi()),
-                child: const Text('AI 팁 받기'),
+                child: const Text('코디 팁 받기'),
               )
             else
               FutureBuilder<String>(

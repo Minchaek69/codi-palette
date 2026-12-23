@@ -5,7 +5,7 @@
 ```bash
 cd server
 npm i            # 처음 한 번 (node_modules/는 git에 올리지 않음)
-npm run mock     # http://localhost:3000/places
+npm run mock     # http://localhost:3000/items
 ```
 
 설치 없이 바로: `npx json-server@0.17.4 --watch db.json --port 3000 --host 0.0.0.0`
@@ -20,10 +20,10 @@ npm run mock     # http://localhost:3000/places
 확인:
 
 ```bash
-curl http://localhost:3000/places
-curl -X POST http://localhost:3000/places -H 'Content-Type: application/json' \
+curl http://localhost:3000/items
+curl -X POST http://localhost:3000/items -H 'Content-Type: application/json' \
   -d '{"title":"테스트","category":"기타","memo":"","rating":3}'
-curl -X PATCH http://localhost:3000/places/1 -H 'Content-Type: application/json' -d '{"rating":4}'
+curl -X PATCH http://localhost:3000/items/1 -H 'Content-Type: application/json' -d '{"note":"수정"}'
 ```
 
 - 앱에서 저장하면 `db.json` 파일이 **실제로 바뀝니다.** 커밋 전에 `npm run reset`으로 되돌릴지 정하세요.

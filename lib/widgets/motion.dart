@@ -23,11 +23,18 @@ Route<T> motionRoute<T>(BuildContext context, Widget page) {
   );
 }
 
-/// 카테고리 → 아이콘 (목록·상세의 Hero 아이콘)
+/// 종류 → 아이콘 (드롭다운·칩 보조 표시용)
 IconData categoryIcon(String category) => switch (category) {
-  '카페' => Icons.local_cafe,
-  '식당' => Icons.restaurant,
-  '공부' => Icons.menu_book,
-  '산책' => Icons.park,
-  _ => Icons.place,
+  '상의' => Icons.checkroom,
+  '하의' => Icons.dry_cleaning,
+  '아우터' => Icons.ac_unit,
+  '신발' => Icons.ice_skating,
+  '포인트' => Icons.star_outline,
+  _ => Icons.style_outlined,
 };
+
+/// 색상 위에 글자를 얹을 때 쓸 대비색(밝은 색엔 검정, 어두운 색엔 흰색)
+Color onSwatch(Color c) {
+  final luminance = c.computeLuminance();
+  return luminance > 0.5 ? Colors.black87 : Colors.white;
+}
