@@ -1,0 +1,14 @@
+{
+  "name": "gai3008-final-starter-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GAI3008 기말 시작 템플릿 — json-server 0.17.4 (GET · POST · PATCH)",
+  "scripts": {
+    "mock": "json-server --watch db.json --port 3000 --host 0.0.0.0",
+    "mock:slow": "json-server --watch db.json --port 3000 --host 0.0.0.0 --delay 2000",
+    "reset": "node -e \"require('fs').copyFileSync('db.seed.json','db.json')\""
+  },
+  "dependencies": {
+    "json-server": "0.17.4"
+  }
+}

@@ -1,0 +1,24 @@
+name: final_starter
+description: "GAI3008 기말 시작 템플릿 (3페이지 데모)"
+publish_to: 'none' # pub.dev에 올리지 않는 앱
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.0
+
+# 수업 범위 패키지는 provider(상태 공유)와 http(서버 연동) 두 개뿐이다.
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  provider: ^6.1.5+1
+  http: ^1.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>기말 틀 잡기 캔버스</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+[hidden]{display:none!important}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1420);--ink:light-dark(#0e1b2b,#e8eef6);--soft:light-dark(#4a5a6e,#a9b8ca);--line:light-dark(#d5dfea,#26384e);--deep:light-dark(#02569b,#0d2c4d);--sky:#54c5f8;--skyt:light-dark(#e6f6fe,#12304a);--coral:light-dark(#e8553b,#ff7a5f);--coralt:light-dark(#fdeae6,#3a1d17);--card:light-dark(#f5f8fb,#111e2e);--ok:#0f9d7a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"IBM Plex Sans KR","Noto Sans KR",sans-serif;letter-spacing:-.02em;line-height:1.2;margin:0}
+a{color:inherit}
+.pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{background:var(--deep);color:#fff;padding-top:calc(env(safe-area-inset-top,0px) + 22px);padding-bottom:22px}
+.hrow{max-width:1320px;margin:0 auto;display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between}
+header h1{font-size:clamp(26px,3.6vw,38px)}
+header p{margin:6px 0 0;color:#cfe6f7}
+header a.back{color:#cfe6f7;font-size:14px}
+.timer{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.1);border-radius:16px;padding:10px 14px}
+.clock{font:700 34px "IBM Plex Sans KR",sans-serif;font-variant-numeric:tabular-nums;min-width:4ch}
+.timer button,.btn{min-height:44px;border-radius:12px;padding:0 16px;font:700 15px "Noto Sans KR",sans-serif;cursor:pointer;border:0;background:var(--coral);color:#fff}
+.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.timer .ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4)}
+.flowbar{max-width:1320px;margin:16px auto 0;display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:6px;font-size:14px}
+.flowbar div{border-radius:10px;padding:8px 12px;background:rgba(255,255,255,.12)}
+.flowbar div.now{background:var(--coral)}
+.flowbar b{display:block;font-size:15px}
+.layout{max-width:1320px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;padding-block:26px 60px}
+.step{border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:18px;background:var(--bg)}
+.shead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.shead .t{font:700 13px "Noto Sans KR",sans-serif;background:var(--skyt);color:var(--deep);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.shead h2{font-size:22px}
+.shead p{margin:0;color:var(--soft);font-size:15px;flex-basis:100%}
+label{display:block;font-weight:700;font-size:15px;margin:12px 0 4px}
+label small{font-weight:400;color:var(--soft)}
+input[type=text],textarea,select{width:100%;font:16px/1.5 "Noto Sans KR",sans-serif;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--bg);color:var(--ink)}
+textarea{resize:vertical;min-height:64px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--sky);border-color:var(--sky)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.screens{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.screens input{text-align:center}
+.screens span{display:block;text-align:center;font-size:13px;color:var(--soft)}
+.tech{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px 12px;align-items:center;margin-top:8px}
+.tech b{font-size:15px}
+.tech b i{font-style:normal;display:block;font-weight:400;font-size:12.5px;color:var(--soft)}
+.hl3{margin-top:18px;border:1px solid #d4a514;border-radius:14px;padding:14px 16px;background:light-dark(#fff3b0,#3a3311)}
+.hl3>p{margin:0 0 4px;font-size:14.5px}
+.hlb{display:inline-block;font:700 11.5px "Noto Sans KR",sans-serif;background:#f5c518;color:#3a2c00;border-radius:999px;padding:1px 8px;margin-right:6px;vertical-align:2px}
+.hlg{margin-top:12px}
+.hlg>b{display:block;font-size:15px;margin-bottom:6px}
+.hlg>b i{font-style:normal;font-weight:400;font-size:12.5px;color:var(--soft);margin-left:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 11px;background:var(--bg);font-weight:400;font-size:14px;margin:0;cursor:pointer}
+.chip input{accent-color:#d4a514;width:16px;height:16px;margin:0}
+.chip small{color:var(--soft);font-size:12px}
+.chip:has(input:checked){border-color:#d4a514;background:#f5c518;color:#3a2c00}
+.chip:has(input:checked) small{color:#5a4600}
+.ver{display:inline-block;font-size:12.5px;color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 10px;margin-top:6px}
+header .ver{color:#e6f2ff;border-color:rgba(255,255,255,.45)}
+.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ck{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;font-weight:400;margin:0}
+.ck input{width:20px;height:20px;margin-top:3px;accent-color:var(--coral);flex:none}
+.ck b{display:block}
+.ck small{color:var(--soft);font-size:13.5px}
+.apis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.api{border:2px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;display:flex;gap:10px;margin:0;font-weight:400}
+.api:has(input:checked){border-color:var(--coral);background:var(--coralt)}
+.api input{accent-color:var(--coral);width:20px;height:20px;flex:none;margin-top:3px}
+.api b{display:block}
+.api small{color:var(--soft);font-size:13.5px}
+.key{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:4px;vertical-align:2px}
+.key.no{background:#d8f0e7;color:#0b6b52}.key.yes{background:#fde0d9;color:#a33520}
+.ex{margin-top:14px;border-radius:14px;background:var(--card);border:1px solid var(--line);padding:14px 16px}
+.ex h3{font-size:17px;margin-bottom:6px}
+.ex ol{margin:6px 0;padding-left:20px}
+.ex .warn{border-left:4px solid var(--coral);padding-left:10px;margin-top:8px;font-size:14.5px}
+pre{margin:8px 0 0;background:#0e1b2b;color:#e6eef7;border-radius:10px;padding:12px;font:13px/1.55 ui-monospace,Menlo,monospace;overflow-x:auto;white-space:pre}
+.days{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 10px;align-items:center}
+.days b{font-size:14px}
+.later{border:2px solid var(--sky);background:var(--skyt)}
+.later .shead .t{background:var(--deep);color:#fff}
+.part{font:700 13px "Noto Sans KR",sans-serif;color:var(--deep);letter-spacing:.02em;margin:26px 0 10px;display:flex;align-items:center;gap:10px}
+.part::after{content:"";flex:1;height:1px;background:var(--line)}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:6px}
+.trio div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+.trio b{display:block;font-size:15px}.trio small{color:var(--soft);font-size:13.5px}
+.dft{display:grid;gap:10px;margin-top:8px}
+.dfr{border:1px solid var(--line);border-radius:12px;padding:8px 12px 12px;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px;background:var(--bg)}
+.dfr legend{font-weight:700;font-size:14px;padding:0 6px;color:var(--deep)}
+.dfr .c{margin:0;font-weight:400}.dfr .c span{display:block;font-size:12.5px;font-weight:700;color:var(--soft);margin-bottom:2px}
+.dfr input{font-size:14px;padding:7px 8px}
+.rv{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.6fr) minmax(0,.8fr);gap:6px;margin-top:8px}
+.rv .h{font-size:12.5px;font-weight:700;color:var(--soft)}
+.rv input,.rv select{font-size:14px;padding:7px 8px}
+.mentor{border:2px dashed var(--coral);border-radius:18px;padding:18px 20px;background:var(--coralt)}
+.mentor h2{font-size:20px;color:var(--coral)}
+aside{position:sticky;top:12px;align-self:start}
+.out{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
+.ohead{padding:14px 16px;border-bottom:1px solid var(--line)}
+.meter{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:8px}
+.meter div{height:100%;background:var(--ok);width:0;transition:width .3s}
+.mtext{font-size:14px;color:var(--soft);margin-top:4px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+#md{margin:0;border-radius:0;max-height:62vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.status{font-size:13.5px;color:var(--ok);min-height:1.4em;padding:0 16px 10px}
+.missing{padding:10px 16px;font-size:14px;color:var(--coral)}
+@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}aside{position:static}.screens{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.g2,.checks,.apis,.trio,.dfr,.rv{grid-template-columns:minmax(0,1fr)}.rv .h{display:none}.tech{grid-template-columns:minmax(0,1fr)}.days{grid-template-columns:minmax(0,1fr)}.flowbar{grid-template-columns:minmax(0,1fr)}.clock{font-size:28px}}
+@media(prefers-reduced-motion:reduce){.meter div{transition:none}}
+@media print{header,aside .btns,.timer{display:none}.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="pad">
+ <div class="hrow">
+  <div>
+   <a class="back" href="index.html">← 기말 가이드</a>
+   <h1>기말 틀 잡기 캔버스</h1>
+   <p><b>개인 과제</b> · 혼자 30분. 어떤 <b>계획</b>으로, 어떤 <b>기술</b>을 써서, 어떤 <b>목적</b>을 이룰지 한 장으로 정리합니다. 최종 제출 <b>12/23 (수) 23:59</b>.</p>
+   <span class="ver" title="v2.1: 강조점 3가지(다크 패턴 · 움직임 · AI 협업) 묶음 추가">양식 v2.1 · 2026-12-03 갱신</span>
+  </div>
+  <div class="timer" aria-label="30분 타이머">
+   <span class="clock" id="clock">30:00</span>
+   <button type="button" id="tstart">시작</button>
+   <button type="button" class="ghost" id="treset">처음부터</button>
+  </div>
+ </div>
+ <div class="flowbar">
+  <div class="now"><b>0:00–0:30 혼자</b>이 캔버스를 채운다</div>
+  <div><b>0:30– 멘토링</b>교수님과 1:1로 다듬고 확정</div>
+  <div><b>이후 ~12/23</b>⑥ 아키텍처 · ⑦ 데이터 흐름 · ⑧ 실기기·리뷰 · ⑨ 다크패턴 점검을 만들며 채운다</div>
+ </div>
+</header>
+
+<div class="layout pad">
+<main id="f">
+
+ <section class="step">
+  <div class="shead"><span class="t">0–5분</span><h2>① 문제와 목적</h2><p>누구의 어떤 순간을 바꾸는지, 그래서 무엇을 이루려는지 정합니다.</p></div>
+  <div class="g2">
+   <div><label for="app">앱 이름 <small>중간고사 앱 v2</small></label><input type="text" id="app" data-req placeholder="예: 학식 5분"></div>
+   <div><label for="team">이름 · 학번 <small>개인 과제</small></label><input type="text" id="team" placeholder="예: 홍길동 · 2026123456"></div>
+  </div>
+  <label for="diff">중간고사 → 기말, 무엇이 달라지나 <small>중간 발표(UX/UI 기획 + UI 구현)에서 더하거나 고칠 것 3가지</small></label>
+  <textarea id="diff" data-req placeholder="예: ① 화면만 있던 앱을 json-server 읽기·쓰기로 실제 동작 ② setState를 Provider 공유 상태로 ③ 목록→상세 Hero 애니메이션 추가(AI 협업)"></textarea>
+  <label for="who">누구를 위한 앱인가 <small>한 사람을 떠올려 구체적으로</small></label>
+  <input type="text" id="who" data-req placeholder="예: 다음 수업까지 50분밖에 없는 신입생">
+  <label for="moment">어떤 순간에 불편한가</label>
+  <input type="text" id="moment" data-req placeholder="예: 12시 5분, 학생회관 줄 앞에서 메뉴를 못 정할 때">
+  <label for="evidence">그 불편의 근거 <small>리뷰 인용, 저니맵 최저점, 실기기 피드백 중 하나</small></label>
+  <textarea id="evidence" data-req placeholder="예: 리뷰 ★2 '메뉴판이 줄 끝에 있어서 고르다 지각' (2026.11)"></textarea>
+  <label for="goal">목적 한 문장 <small>[누구]가 [언제] [무엇을] 할 수 있게 한다</small></label>
+  <input type="text" id="goal" data-req placeholder="예: 신입생이 줄 서기 전에 5분 안에 메뉴를 고를 수 있게 한다">
+  <label for="success">이뤘는지 어떻게 아나 <small>실기기 1대에서 돌려 보고, 2~3명에게 보여 준 리뷰의 숫자나 관찰로</small></label>
+  <input type="text" id="success" placeholder="예: 실기기 1대에서 핵심 흐름이 끝까지 돈다 + 리뷰 3명 중 2명이 설명 없이 3분 안에 메뉴를 고름">
+ </section>
+
+ <section class="step">
+  <div class="shead"><span class="t">5–12분</span><h2>② 화면 5개 흐름</h2><p>사용자가 문제를 푸는 길을 화면 다섯 개로 적습니다. 최소 3개는 실제로 동작해야 합니다.</p></div>
+  <div class="screens">
+   <div><input type="text" id="s1" data-req placeholder="목록"><span>①</span></div>
+   <div><input type="text" id="s2" data-req placeholder="상세"><span>②</span></div>
+   <div><input type="text" id="s3" data-req placeholder="입력"><span>③</span></div>
+   <div><input type="text" id="s4" data-req placeholder="결과"><span>④</span></div>
+   <div><input type="text" id="s5" data-req placeholder="내 정보"><span>⑤</span></div>
+  </div>
+  <label for="core">가장 중요한 한 장면 <small>데모에서 꼭 보여 줄 것</small></label>
+  <input type="text" id="core" placeholder="예: 한 줄 평을 쓰면 목록에 바로 나타나는 장면">
+ </section>
+
+ <section class="step">
+  <div class="shead"><span class="t">12–20분</span><h2>③ 기술 계획</h2><p>기본 기술 6개와, 아래 노란 칸의 <b>기말 강조 3가지(다크 패턴 · 움직임 · AI 협업)</b>까지 각 기술을 <b>어느 화면의 무엇에</b> 쓸지 적습니다. 막히면 가이드의 기술 지도 카드를 보세요.</p></div>
+  <div class="tech">
+   <b>Future · async/await<i>기다리는 일</i></b><input type="text" id="t_async" data-req placeholder="예: 메뉴 불러오기, 평 저장하기">
+   <b>Stateless · Stateful<i>바뀌는 것 구분</i></b><input type="text" id="t_state" data-req placeholder="예: 메뉴 카드는 Stateless, 별점 선택은 Stateful">
+   <b>Form · 입력 검증<i>어떤 입력, 어떤 규칙</i></b><input type="text" id="t_form" data-req placeholder="예: 한 줄 평 5~60자, 별점 1~5 필수">
+   <b>FutureBuilder<i>4상태 보여 주기</i></b><input type="text" id="t_fb" data-req placeholder="예: 오늘 메뉴 화면에서 로딩·오류·빈·데이터">
+   <b>Provider<i>화면끼리 나눠 쓰는 상태</i></b><input type="text" id="t_prov" data-req placeholder="예: MenuViewModel을 목록·상세가 공유">
+   <b>json-server<i>데이터 주소</i></b><input type="text" id="t_json" data-req placeholder="예: GET /menus, POST /reviews">
+  </div>
+  <div class="hl3" id="hl3">
+   <p><em class="hlb">기말 강조</em><b>강조점 3가지</b> · 가이드 기술 지도의 노란 줄과 같은 항목입니다. 쓸 것을 고르고(여러 개 가능), 아래 칸에 <b>어디에</b> 쓸지 적으세요. 다크패턴 1개를 어떻게 넣고 정직하게 바꿀지는 ⑨에 적습니다.</p>
+   <div class="hlg"><b>다크패턴 1개<i>일부러 설계 · 정직한 버전과 비교</i></b><div class="chips"><label class="chip"><input type="checkbox" name="hl_dark" value="다크패턴 6가지 점검">다크패턴 6가지 점검 <small>15주</small></label><label class="chip"><input type="checkbox" name="hl_dark" value="같은 무게의 선택지">같은 무게의 선택지 <small>15주</small></label><label class="chip"><input type="checkbox" name="hl_dark" value="쉬운 취소 · 탈퇴">쉬운 취소 · 탈퇴 <small>15주</small></label></div><input type="text" id="t_dark" data-req placeholder="예: 평 쓰기 화면에 '광고 알림 받기' 미리 체크(✕) → 토글하면 기본 꺼짐(○)"></div>
+   <div class="hlg"><b>움직임<i>애니메이션 · 어디에, 어떤 움직임</i></b><div class="chips"><label class="chip"><input type="checkbox" name="hl_anim" value="AnimatedList">AnimatedList <small>11주</small></label><label class="chip"><input type="checkbox" name="hl_anim" value="암묵적 vs 명시적">암묵적 vs 명시적 <small>11주</small></label><label class="chip"><input type="checkbox" name="hl_anim" value="Hero · AnimatedSwitcher">Hero · AnimatedSwitcher <small>14주</small></label><label class="chip"><input type="checkbox" name="hl_anim" value="Reduce Motion">Reduce Motion <small>14주</small></label></div><input type="text" id="t_anim" data-req placeholder="예: 목록→상세 Hero, 별점 누를 때 AnimatedScale + Reduce Motion"></div>
+   <div class="hlg"><b>AI 협업<i>비동기 연동 또는 사전 생성 답</i></b><div class="chips"><label class="chip"><input type="checkbox" name="hl_ai" value="바이브 코딩">바이브 코딩 <small>7·11주</small></label><label class="chip"><input type="checkbox" name="hl_ai" value="AI 생성물 판정">AI 생성물 판정 <small>6주</small></label><label class="chip"><input type="checkbox" name="hl_ai" value="AI 챗봇 · 키는 서버에">AI 챗봇 · 키는 서버에 <small>11주</small></label><label class="chip"><input type="checkbox" name="hl_ai" value="사전 생성 답 + 5초 로딩">사전 생성 답 + 5초 로딩 <small>기말 허용</small></label></div><input type="text" id="t_ai" data-req placeholder="예: '오늘의 한 줄 추천'을 사전 생성 답 + 5초 로딩으로(FutureBuilder 4상태), 실시간이면 프록시 경유"></div>
+  </div>
+ </section>
+
+ <section class="step">
+  <div class="shead"><span class="t">20–25분</span><h2>④ 자유 확장과 외부 API</h2><p>확장 방향을 한두 개 고르고, 원하면 외부 API 기능 하나를 계획합니다. 외부 API는 <b>선택</b>이고, 필수 5단계가 먼저입니다.</p></div>
+  <div class="checks">
+   <label class="ck"><input type="checkbox" name="dir" value="더 단단하게"><span><b>더 단단하게</b><small>쓰기, 테스트, 오프라인 초안</small></span></label>
+   <label class="ck"><input type="checkbox" name="dir" value="더 친절하게"><span><b>더 친절하게</b><small>전환, Reduce Motion, 접근성</small></span></label>
+   <label class="ck"><input type="checkbox" name="dir" value="더 놀랍게"><span><b>더 놀랍게</b><small>3D, Lottie, 셰이더, AI 화면</small></span></label>
+   <label class="ck"><input type="checkbox" name="dir" value="더 멀리"><span><b>더 멀리</b><small>약관, Data safety, 홍보</small></span></label>
+  </div>
+  <label for="dirwhy">고른 이유와 뺀 것 <small>발표 ② 설계 결정의 근거가 됩니다</small></label>
+  <textarea id="dirwhy" placeholder="예: 기록이 남지 않는다는 리뷰가 많아 '더 단단하게'. 셰이더는 문제와 관계없어 뺌."></textarea>
+
+  <label style="margin-top:18px">외부 API 기능 <small>하나만 고르세요</small></label>
+  <div class="apis">
+   <label class="api"><input type="radio" name="api" value="없음" checked><span><b>쓰지 않음</b><small>json-server만으로 충분하다</small></span></label>
+   <label class="api"><input type="radio" name="api" value="AI 한 줄 응답 (OpenAI API)"><span><b>AI 한 줄 응답 <span class="key no">키 없어도 됨</span></b><small>실시간 OpenAI API 또는 <b>미리 준비한 답 + 5초 로딩</b></small></span></label>
+   <label class="api"><input type="radio" name="api" value="날씨 (Open-Meteo)"><span><b>날씨 <span class="key no">키 없음</span></b><small>현재 기온·날씨로 화면을 바꾼다</small></span></label>
+   <label class="api"><input type="radio" name="api" value="공공데이터 (미세먼지 등)"><span><b>공공데이터 <span class="key yes">키 필요</span></b><small>미세먼지, 공휴일 같은 공개 자료</small></span></label>
+  </div>
+  <div id="apiex"></div>
+  <label for="apiuse">우리 앱에서 어떻게 쓰나</label>
+  <input type="text" id="apiuse" placeholder="예: 비가 오면 '오늘의 추천'을 국물 메뉴로 바꾼다">
+ </section>
+
+ <section class="step">
+  <div class="shead"><span class="t">25–30분</span><h2>⑤ 일정 · 질문</h2><p>최종 제출(12/23 23:59)까지 남은 날을 나누고, 멘토에게 물을 것을 정합니다. 혼자 하는 과제라 모든 커밋은 내 이름으로, 빌드가 성공할 때마다 남깁니다.</p></div>
+  <div class="days">
+   <b>12/3 (목) 오늘</b><input type="text" id="d1" data-req placeholder="예: 저장소 정리, AGENTS.md, 목록 화면 FutureBuilder">
+   <b>12/4–9</b><input type="text" id="d2" placeholder="예: 아키텍처 그림, Provider 분리, 상세·입력 화면, Form 검증">
+   <b>12/10–16</b><input type="text" id="d3" placeholder="예: 쓰기(POST), 데이터 흐름 뷰, 확장 기능 1개">
+   <b>12/17–22</b><input type="text" id="d4" placeholder="예: 실기기 1대 설치, 사용자 리뷰 2~3명, 고친 것 커밋, 발표자료">
+   <b>12/23 23:59</b><input type="text" id="d5" placeholder="최종 제출: v2.0 태그, 발표자료, 백업 영상, 리뷰 기록">
+  </div>
+  <label for="ask">멘토에게 물을 것 1개</label>
+  <textarea id="ask" data-req placeholder="예: 화면 5개 중 '내 정보'가 꼭 필요한지 모르겠어요"></textarea>
+ </section>
+
+ <div class="part">멘토링 뒤 · 만들면서 채우는 칸 (12/23 제출 전까지)</div>
+
+ <section class="step later">
+  <div class="shead"><span class="t">만들며</span><h2>⑥ 시스템 아키텍처: 그리기 → 이해 → 확인</h2><p>내 앱이 어떤 층으로 나뉘고 무엇이 무엇을 부르는지 한 장으로 그립니다. 그린 그림이 <b>실제 코드와 같은지</b> 확인하는 것까지가 한 단계입니다.</p></div>
+  <div class="trio">
+   <div><b>1. 그리기</b><small>화면 → ViewModel(Provider) → Repository → 데이터 출처(json-server · 외부 API · 기기 저장)를 박스와 화살표로. 손그림 사진도 됩니다.</small></div>
+   <div><b>2. 이해</b><small>박스마다 "무엇을 알고, 무엇을 모르나"를 한 줄로. "이 값은 어디서 오나?"에 한 문장으로 답할 수 있어야 합니다.</small></div>
+   <div><b>3. 확인</b><small>그림의 박스가 <code>lib/</code>의 어느 파일인지 짝짓고, 버튼 하나를 눌러 호출이 그림대로 지나가는지 로그·디버거로 따라갑니다.</small></div>
+  </div>
+  <label for="a_draw">1. 그린 그림 <small>텍스트로 그리거나, 그림 파일 경로(<code>docs/architecture.png</code>)</small></label>
+  <textarea id="a_draw" style="font-family:ui-monospace,Menlo,monospace;font-size:14px;min-height:110px" placeholder="예:
+[오늘 메뉴 화면] [평 쓰기 화면]
+        │ watch / 이벤트
+        ▼
+   MenuViewModel (Provider)
+        │
+        ▼
+   MenuRepository ──▶ json-server  GET /menus · POST /reviews
+                  └─▶ Open-Meteo   GET /forecast"></textarea>
+  <label for="a_know">2. 층마다 한 줄 <small>무엇을 알고 무엇을 모르나</small></label>
+  <textarea id="a_know" placeholder="예: 화면은 그리기만 하고 데이터 주소를 모른다. ViewModel은 목록·로딩·오류 상태를 갖고 HTTP를 모른다. Repository만 URL과 JSON 변환을 안다."></textarea>
+  <label for="a_map">3-1. 그림 ↔ 코드 짝짓기 <small>박스 → 파일</small></label>
+  <input type="text" id="a_map" placeholder="예: 화면 lib/ui/menu_page.dart · ViewModel lib/vm/menu_vm.dart · Repository lib/data/menu_repo.dart">
+  <label for="a_check">3-2. 확인한 방법과 결과 <small>틀린 곳을 찾았다면 무엇을 고쳤나</small></label>
+  <textarea id="a_check" placeholder="예: '평 저장' 버튼에 로그를 넣어 화면→VM→Repo→POST 순서를 확인. 화면이 Repository를 직접 부르던 곳 1곳을 VM으로 옮기고 커밋."></textarea>
+ </section>
+
+ <section class="step later">
+  <div class="shead"><span class="t">만들며</span><h2>⑦ 데이터 흐름 뷰</h2><p>데이터 하나를 골라 <b>어디서 와서 → 어떻게 정리되고 → 어느 화면에 보이고 → 거기서 어떻게 가공되어 → 다음 어디로 흐르는지</b> 한 줄로 따라갑니다. 핵심 데이터 2~3개면 충분합니다.</p></div>
+  <div class="dft">
+   <fieldset class="dfr"><legend>데이터 1</legend><label class="c"><span>데이터</span><input type="text" id="f1a" placeholder="메뉴"></label><label class="c"><span>어디서 (출처)</span><input type="text" id="f1b" placeholder="json-server GET /menus"></label><label class="c"><span>어떻게 정리</span><input type="text" id="f1c" placeholder="Menu.fromJson → List"></label><label class="c"><span>어느 화면에 보임</span><input type="text" id="f1d" placeholder="① 오늘 메뉴"></label><label class="c"><span>화면에서 가공</span><input type="text" id="f1e" placeholder="평점순 정렬, 품절 숨김"></label><label class="c"><span>다음으로 흐름</span><input type="text" id="f1f" placeholder="탭 → ② 상세 (id 전달)"></label></fieldset>
+   <fieldset class="dfr"><legend>데이터 2</legend><label class="c"><span>데이터</span><input type="text" id="f2a" placeholder="한 줄 평"></label><label class="c"><span>어디서 (출처)</span><input type="text" id="f2b" placeholder="③ 평 쓰기 입력"></label><label class="c"><span>어떻게 정리</span><input type="text" id="f2c" placeholder="Form 검증 → Review"></label><label class="c"><span>어느 화면에 보임</span><input type="text" id="f2d" placeholder="③ 평 쓰기"></label><label class="c"><span>화면에서 가공</span><input type="text" id="f2e" placeholder="5~60자, 별점 1~5"></label><label class="c"><span>다음으로 흐름</span><input type="text" id="f2f" placeholder="POST /reviews → ④ 갱신"></label></fieldset>
+   <fieldset class="dfr"><legend>데이터 3</legend><label class="c"><span>데이터</span><input type="text" id="f3a" placeholder="날씨 (선택)"></label><label class="c"><span>어디서 (출처)</span><input type="text" id="f3b" placeholder="Open-Meteo"></label><label class="c"><span>어떻게 정리</span><input type="text" id="f3c" placeholder="날씨 코드 → 비/맑음"></label><label class="c"><span>어느 화면에 보임</span><input type="text" id="f3d" placeholder="① 오늘 메뉴 배너"></label><label class="c"><span>화면에서 가공</span><input type="text" id="f3e" placeholder="비면 국물 메뉴 추천"></label><label class="c"><span>다음으로 흐름</span><input type="text" id="f3f" placeholder="실패하면 배너만 숨김"></label></fieldset>
+  </div>
+  <div class="ex"><h3>예시: 학식 5분의 "한 줄 평" 흐름</h3>
+<pre>③ 평 쓰기 (TextFormField, 별점)
+   │ 저장 버튼 → validator 통과
+   ▼
+MenuViewModel.addReview(review)   ← 상태: saving
+   │ await
+   ▼
+MenuRepository.postReview() ──▶ json-server POST /reviews
+   │ 201 Created
+   ▼
+ViewModel.reviews 에 추가 → notifyListeners()
+   │
+   ├─▶ ④ 평 모아 보기: 새 평이 맨 위에 (최신순 정렬)
+   └─▶ ② 메뉴 상세: 평균 별점 다시 계산</pre>
+  <p class="warn">같은 데이터가 두 화면에 보이면 <b>진실은 ViewModel 한 곳</b>에 있어야 합니다(SSOT). 화면마다 따로 들고 있으면 한쪽만 바뀝니다.</p></div>
+ </section>
+
+ <section class="step later">
+  <div class="shead"><span class="t">완성 뒤</span><h2>⑧ 실기기 1대 · 사용자 리뷰 2~3명</h2><p>내 폰(또는 빌린 폰) <b>한 대</b>에 설치해 핵심 흐름을 확인하고, 완성한 앱을 <b>2~3명</b>에게 직접 보여 주며 리뷰를 받습니다. 받은 의견마다 반영할지 정하고, 반영한 것은 커밋으로 남깁니다.</p></div>
+  <label for="dev">실기기 1대 <small>기종·OS, 확인한 흐름, 에뮬레이터와 달랐던 점</small></label>
+  <input type="text" id="dev" placeholder="예: Galaxy S23 · Android 15 — 메뉴→상세→평 쓰기 확인. 글자 200%에서 버튼이 잘려 고침">
+  <div class="rv" role="group" aria-label="사용자 리뷰 기록">
+   <span class="h">누구에게 (관계)</span><span class="h">보여 준 장면 · 받은 의견</span><span class="h">반영 여부</span>
+   <input type="text" id="r1w" placeholder="예: 룸메이트(신입생)"><input type="text" id="r1o" placeholder="예: 별점 누르는 곳이 작아 두 번 눌렀다"><select id="r1d"><option value="">선택</option><option>반영</option><option>보류</option><option>반영 안 함</option></select>
+   <input type="text" id="r2w" placeholder="예: 같은 과 친구"><input type="text" id="r2o" placeholder="예: 오늘 메뉴가 첫 화면이라 좋다"><select id="r2d"><option value="">선택</option><option>반영</option><option>보류</option><option>반영 안 함</option></select>
+   <input type="text" id="r3w" placeholder="(선택) 세 번째"><input type="text" id="r3o" placeholder="받은 의견"><select id="r3d"><option value="">선택</option><option>반영</option><option>보류</option><option>반영 안 함</option></select>
+  </div>
+  <label for="rwhy">반영하거나 하지 않은 이유 <small>회고의 "받은 피드백" 재료가 됩니다</small></label>
+  <textarea id="rwhy" placeholder="예: 별점 터치 영역을 48dp로 키움(커밋 a1b2c3). '다크 모드' 요청은 목적과 멀어 보류."></textarea>
+ </section>
+
+ <section class="step later">
+  <div class="shead"><span class="t">완성 뒤</span><h2>⑨ 다크패턴 1개 설계</h2><p>아래 6가지 중 <b>1개</b>를 골라 내 앱에 일부러 넣고 "다크패턴 예시"로 표시합니다. 같은 화면의 정직한 버전도 만들어 토글로 비교합니다. 실제 결제·개인정보 수집으로 이어지게 만들지 않습니다.</p></div>
+  <div class="checks"><label class="ck"><input type="radio" name="dark" value="숨은 갱신"><span><b>숨은 갱신</b><small>무료 체험이 끝나면 말없이 유료로 넘어간다</small></span></label><label class="ck"><input type="radio" name="dark" value="순차 공개 가격"><span><b>순차 공개 가격</b><small>처음엔 싸게 보이고 결제 직전에 수수료가 붙는다</small></span></label><label class="ck"><input type="radio" name="dark" value="미리 체크된 선택"><span><b>미리 체크된 선택</b><small>마케팅 수신·유료 옵션이 기본으로 켜져 있다</small></span></label><label class="ck"><input type="radio" name="dark" value="잘못된 계층 구조"><span><b>잘못된 계층 구조</b><small>"동의"는 크고 밝게, "거절"은 작고 흐리게</small></span></label><label class="ck"><input type="radio" name="dark" value="취소·탈퇴 방해"><span><b>취소·탈퇴 방해</b><small>가입은 한 번, 탈퇴는 다섯 화면과 전화 상담</small></span></label><label class="ck"><input type="radio" name="dark" value="반복 간섭"><span><b>반복 간섭</b><small>거절해도 같은 팝업·알림이 계속 뜬다</small></span></label></div>
+  <label for="darkfix">✕ 어떻게 넣었고, ○ 정직한 버전은 어떻게 바꿨나</label>
+  <textarea id="darkfix" placeholder="예: ✕ 평 저장 시 '광고 알림 받기'가 미리 체크됨 → ○ 기본 꺼짐, '나중에' 버튼을 '허용'과 같은 크기로."></textarea>
+ </section>
+
+ <section class="mentor">
+  <h2>멘토링 기록 <small style="font-size:14px;color:var(--soft);font-weight:400">교수님과 이야기하며 함께 적습니다</small></h2>
+  <label for="mnote">바꾸거나 줄인 것</label>
+  <textarea id="mnote" placeholder="예: 화면 ⑤는 설정 대신 '내 기록'으로. 날씨 API는 12/6 이후에."></textarea>
+  <label class="ck" style="margin-top:12px"><input type="checkbox" id="mok"><span><b>이 계획으로 확정</b><small>확정한 뒤에는 docs/goal.md로 저장해 첫 커밋을 합니다</small></span></label>
+ </section>
+</main>
+
+<aside>
+ <div class="out">
+  <div class="ohead"><h3>docs/goal.md 미리보기</h3><div class="meter"><div id="bar"></div></div><div class="mtext" id="mtext"></div></div>
+  <div class="btns">
+   <button type="button" class="btn" id="copy">복사</button>
+   <button type="button" class="btn ghost" id="dl">.md 저장</button>
+   <button type="button" class="btn ghost" id="sample">예시 채우기</button>
+   <button type="button" class="btn ghost" id="clear">지우기</button>
+  </div>
+  <div class="status" id="st" aria-live="polite"></div>
+  <pre id="md"></pre>
+  <div class="missing" id="miss"></div>
+ </div>
+ <p style="font-size:13.5px;color:var(--soft)">입력 내용은 이 브라우저에만 저장됩니다. 확정한 뒤 <b>.md 저장</b>으로 받아 내 저장소의 <code>docs/goal.md</code>에 넣고 커밋하세요. ⑥~⑨는 만들면서 채우고 다시 저장해 갱신합니다.</p>
+</aside>
+</div>
+
+<template id="ex-ai"><div class="ex"><h3>예시: AI 한 줄 응답 — 두 방법 모두 인정</h3>
+<p style="margin:4px 0 8px"><b>AI는 실시간 연동이 아니어도 됩니다.</b> 미리 준비한 답을 약 5초 로딩 뒤 보여 주는 방식도 기말에서 인정합니다. 둘 중 하나를 고르세요.</p>
+<h3 style="font-size:15.5px;margin-top:10px">방법 A · 준비한 답 + 5초 지연 (키 없음)</h3>
+<ol><li>질문 유형별로 AI 답을 미리 만들어 <code>assets/ai_answers.json</code>이나 <code>db.json</code>에 넣는다.</li><li>질문하면 로딩(스피너·"생각 중…")을 약 5초 보여 준 뒤 준비한 답을 띄운다. 맞는 답이 없으면 기본 답을 보인다.</li><li>4상태는 똑같이: 로딩 → 답 / 빈 질문 / 오류(다시 시도).</li></ol>
+<pre>// 미리 준비한 답을 5초 뒤에 보여 주기
+Future&lt;String&gt; askPrepared(String q) async {
+  await Future.delayed(const Duration(seconds: 5)); // 생각하는 시간
+  final key = prepared.keys.firstWhere(
+    (k) =&gt; q.contains(k), orElse: () =&gt; '기본');
+  return prepared[key]!; // assets/ai_answers.json 에서 읽어 둔 Map
+}</pre>
+<p class="warn">발표와 스토어 페이지에 "AI 답은 미리 준비한 예시입니다"라고 밝힙니다. 실제 AI처럼 꾸며 말하지 않습니다.</p>
+<h3 style="font-size:15.5px;margin-top:12px">방법 B · 실시간 OpenAI API (키 필요)</h3>
+<ol><li>앱은 키를 갖지 않는다. 12주 <code>w12/ai</code> 프록시 서버가 키를 갖고 OpenAI에 묻는다.</li><li>키가 없으면 <code>MOCK=1 node server.js</code>로 가짜 응답을 받아 화면부터 만든다.</li><li>응답을 기다리는 동안 로딩, 실패하면 오류와 다시 시도 버튼(4상태).</li></ol>
+<pre>// 앱 → 내 프록시(/api/chat) → OpenAI
+Future&lt;String&gt; ask(String q) async {
+  final res = await http.post(Uri.parse('$base/api/chat'),
+    headers: {'Content-Type': 'application/json'},
+    body: jsonEncode({'message': q}));
+  if (res.statusCode != 200) throw Exception('AI 응답 실패 ${res.statusCode}');
+  return jsonDecode(res.body)['reply'] as String;
+}</pre>
+<p class="warn">API 키를 앱 코드나 git에 넣지 않습니다. <code>.env</code>는 <code>.gitignore</code>에. 스토어 페이지에 "AI가 답을 만들어요" 고지를 넣습니다. 응답 필드 이름은 <code>w12/ai/server.js</code>에서 확인하세요.</p></div></template>
+<template id="ex-weather"><div class="ex"><h3>예시: 날씨 (Open-Meteo, 키 없음)</h3>
+<ol><li>신촌 좌표로 현재 기온과 날씨 코드를 받는다. 가입도 키도 필요 없다.</li><li>날씨 코드가 비(61~65, 80~82)면 화면 문구나 추천을 바꾼다.</li><li>네트워크가 끊기면 날씨 없이도 앱이 동작해야 한다(오류 상태는 조용히).</li></ol>
+<pre>Future&lt;(double, int)&gt; nowWeather() async {
+  final uri = Uri.parse('https://api.open-meteo.com/v1/forecast'
+    '?latitude=37.565&amp;longitude=126.938'
+    '&amp;current=temperature_2m,weather_code&amp;timezone=Asia%2FSeoul');
+  final res = await http.get(uri);
+  if (res.statusCode != 200) throw Exception('날씨 실패');
+  final c = jsonDecode(res.body)['current'];
+  return ((c['temperature_2m'] as num).toDouble(), c['weather_code'] as int);
+}</pre>
+<p class="warn">FutureBuilder로 4상태를 보이고, 실패해도 핵심 흐름은 막지 않습니다. 비상업·교육용 무료 범위 안에서 씁니다.</p></div></template>
+<template id="ex-public"><div class="ex"><h3>예시: 공공데이터 (미세먼지 등)</h3>
+<ol><li>공공데이터포털(data.go.kr)에서 원하는 API(예: 에어코리아 대기오염정보)를 활용 신청하고 인증키를 받는다.</li><li>키가 필요하므로 앱이 직접 부르지 않는다. 프록시를 쓰거나, 수업에서는 받아 둔 응답을 <code>db.json</code>에 넣어 json-server로 흉내 낸다.</li><li>"미세먼지 나쁨이면 실내 메뉴 추천"처럼 문제와 이어지게 쓴다.</li></ol>
+<pre>// 수업용: 응답 일부를 db.json에 넣고 json-server로 읽기
+// db.json
+{ "air": [ { "station": "서대문구", "pm10": 62, "grade": "보통" } ] }
+
+final res = await http.get(Uri.parse('$base/air?station=서대문구'));</pre>
+<p class="warn">인증키는 공개 저장소에 올리지 않습니다. 출처(기관명)를 앱과 스토어 페이지에 적습니다.</p></div></template>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='gai3008-plan-v1';
+const VER='v2.1',VDATE='2026-12-03',HL=['hl_dark','hl_anim','hl_ai'];
+const fields=[...document.querySelectorAll('#f input[type=text],#f textarea,#f select')];
+const req=[...document.querySelectorAll('[data-req]')];
+const LABEL={app:'앱 이름',diff:'중간→기말 차이',t_dark:'다크패턴',t_anim:'애니메이션',t_ai:'AI 협업',who:'누구',moment:'불편한 순간',evidence:'근거',goal:'목적',s1:'화면 ①',s2:'화면 ②',s3:'화면 ③',s4:'화면 ④',s5:'화면 ⑤',t_async:'async/await',t_state:'Stateless·Stateful',t_form:'Form 검증',t_fb:'FutureBuilder',t_prov:'Provider',t_json:'json-server',d1:'오늘 할 일',ask:'멘토 질문'};
+const get=()=>{const o={};fields.forEach(f=>o[f.id]=f.value);o.dir=[...document.querySelectorAll('input[name=dir]:checked')].map(x=>x.value);o.dark=[...document.querySelectorAll('input[name=dark]:checked')].map(x=>x.value);o.api=(document.querySelector('input[name=api]:checked')||{}).value||'없음';o.mok=$('mok').checked;HL.forEach(n=>o[n]=[...document.querySelectorAll(`input[name=${n}]:checked`)].map(x=>x.value));return o};
+const set=o=>{fields.forEach(f=>f.value=o[f.id]||'');document.querySelectorAll('input[name=dir]').forEach(x=>x.checked=(o.dir||[]).includes(x.value));document.querySelectorAll('input[name=dark]').forEach(x=>x.checked=(o.dark||[]).includes(x.value));document.querySelectorAll('input[name=api]').forEach(x=>x.checked=x.value===(o.api||'없음'));$('mok').checked=!!o.mok;HL.forEach(n=>document.querySelectorAll(`input[name=${n}]`).forEach(x=>x.checked=(o[n]||[]).includes(x.value)))};
+const v=s=>(s||'').trim()||'(미정)';
+const hv=a=>a&&a.length?'['+a.join(', ')+'] ':'';
+const build=o=>`# ${v(o.app)} — 기말 계획 (docs/goal.md)
+
+이름: ${v(o.team)} (개인 과제)
+상태: ${o.mok?'멘토링 확정':'초안'}
+양식: 기말 틀 잡기 캔버스 ${VER} (${VDATE})
+
+## 0. 중간고사 → 기말, 달라지는 것
+${v(o.diff)}
+
+## 1. 문제와 목적
+- 누구: ${v(o.who)}
+- 불편한 순간: ${v(o.moment)}
+- 근거: ${v(o.evidence)}
+- 목적: ${v(o.goal)}
+- 성공 기준: ${v(o.success)}
+
+## 2. 화면 5개 흐름
+${v(o.s1)} → ${v(o.s2)} → ${v(o.s3)} → ${v(o.s4)} → ${v(o.s5)}
+- 데모 핵심 장면: ${v(o.core)}
+
+## 3. 기술 계획
+| 기술 | 어디에 |
+|---|---|
+| Future · async/await | ${v(o.t_async)} |
+| Stateless · Stateful | ${v(o.t_state)} |
+| Form · 입력 검증 | ${v(o.t_form)} |
+| FutureBuilder | ${v(o.t_fb)} |
+| Provider | ${v(o.t_prov)} |
+| json-server | ${v(o.t_json)} |
+| ★ 다크패턴 1개 (설계·비교) | ${hv(o.hl_dark)}${v(o.t_dark)} |
+| ★ 움직임 (애니메이션) | ${hv(o.hl_anim)}${v(o.t_anim)} |
+| ★ AI 협업 (비동기 · 사전 생성 가능) | ${hv(o.hl_ai)}${v(o.t_ai)} |
+
+## 4. 자유 확장
+- 방향: ${o.dir.length?o.dir.join(', '):'(미정)'}
+- 이유와 뺀 것: ${v(o.dirwhy)}
+- 외부 API: ${o.api}${o.api!=='없음'?' — '+v(o.apiuse):''}
+
+## 5. 일정 (빌드 성공마다 커밋)
+- 12/3: ${v(o.d1)}
+- 12/4–9: ${v(o.d2)}
+- 12/10–16: ${v(o.d3)}
+- 12/17–22: ${v(o.d4)}
+- 12/23 23:59 최종 제출: ${v(o.d5)}
+
+## 6. 시스템 아키텍처 (그리기 → 이해 → 확인)
+\`\`\`
+${v(o.a_draw)}
+\`\`\`
+- 층마다 한 줄: ${v(o.a_know)}
+- 그림 ↔ 코드: ${v(o.a_map)}
+- 확인한 방법과 결과: ${v(o.a_check)}
+
+## 7. 데이터 흐름
+| 데이터 | 어디서 | 어떻게 정리 | 어느 화면 | 화면에서 가공 | 다음으로 |
+|---|---|---|---|---|---|
+${[1,2,3].filter(i=>o['f'+i+'a']).map(i=>'| '+['a','b','c','d','e','f'].map(c=>v(o['f'+i+c])).join(' | ')+' |').join('\n')||'| (미정) | | | | | |'}
+
+## 8. 실기기 · 사용자 리뷰
+- 실기기 1대: ${v(o.dev)}
+${[1,2,3].filter(i=>o['r'+i+'w']).map(i=>'- 리뷰 '+i+': '+v(o['r'+i+'w'])+' — '+v(o['r'+i+'o'])+' → '+v(o['r'+i+'d'])).join('\n')||'- 리뷰: (미정)'}
+- 반영 이유: ${v(o.rwhy)}
+
+## 9. 다크패턴 1개 설계 (✕ 예시 → ○ 정직한 버전)
+- 고른 유형: ${o.dark.length?o.dark.join(', '):'(미정)'}
+- ✕ / ○: ${v(o.darkfix)}
+
+## 10. 멘토링
+- 질문: ${v(o.ask)}
+- 바꾸거나 줄인 것: ${v(o.mnote)}
+`;
+const exmap={'AI 한 줄 응답 (OpenAI API)':'ex-ai','날씨 (Open-Meteo)':'ex-weather','공공데이터 (미세먼지 등)':'ex-public'};
+let last='';
+const render=()=>{const o=get();$('md').textContent=build(o);
+ const done=req.filter(f=>f.value.trim()).length;$('bar').style.width=Math.round(done/req.length*100)+'%';$('mtext').textContent=`필수 ${req.length}칸 중 ${done}칸 채움`+(o.mok?' · 확정됨':'');
+ const miss=req.filter(f=>!f.value.trim()).map(f=>LABEL[f.id]).slice(0,6);$('miss').textContent=miss.length?'아직 빈 칸: '+miss.join(', ')+(req.length-done>6?' 외':''):'필수 칸을 모두 채웠어요. 멘토링을 기다리세요.';
+ if(o.api!==last){last=o.api;const t=exmap[o.api];$('apiex').replaceChildren(t?$(t).content.cloneNode(true):'')}
+ try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)set(s)}catch(e){}
+$('f').addEventListener('input',render);$('f').addEventListener('change',render);
+const flash=t=>{$('st').textContent=t;setTimeout(()=>{if($('st').textContent===t)$('st').textContent=''},2500)};
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('md').textContent);flash('복사했어요. 저장소의 docs/goal.md에 붙여 넣으세요.')}catch(e){flash('복사가 막혀 있어요. 미리보기를 직접 선택해 복사하세요.')}});
+$('dl').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('md').textContent],{type:'text/markdown'}));a.download='goal.md';document.body.append(a);a.click();a.remove();flash('goal.md를 저장했어요.')});
+$('clear').addEventListener('click',()=>{if($('clear').dataset.arm){set({});delete $('clear').dataset.arm;$('clear').textContent='지우기';render();flash('모두 지웠어요.')}else{$('clear').dataset.arm=1;$('clear').textContent='한 번 더 누르면 지워요';setTimeout(()=>{delete $('clear').dataset.arm;$('clear').textContent='지우기'},3000)}});
+$('sample').addEventListener('click',()=>{set({app:'학식 5분',team:'홍길동 · 2026000000',who:'다음 수업까지 50분밖에 없는 신입생',moment:'12시 5분, 학생회관 줄 앞에서 메뉴를 못 정할 때',evidence:"리뷰 ★2 '메뉴판이 줄 끝에 있어서 고르다 지각' · 저니맵 최저점은 '줄 서서 고르기'",goal:'신입생이 줄 서기 전에 5분 안에 메뉴를 고를 수 있게 한다',success:'실기기 1대(내 폰)에서 메뉴→평 쓰기가 끝까지 돈다 + 리뷰 3명 중 2명이 설명 없이 3분 안에 메뉴를 고름',s1:'오늘 메뉴',s2:'메뉴 상세',s3:'한 줄 평 쓰기',s4:'평 모아 보기',s5:'내 기록',core:'한 줄 평을 쓰면 목록에 바로 나타나는 장면',t_async:'메뉴 불러오기, 평 저장하기',t_state:'메뉴 카드는 Stateless, 별점 선택은 Stateful',t_form:'한 줄 평 5~60자, 별점 1~5 필수',t_fb:'오늘 메뉴 화면 4상태',t_prov:'MenuViewModel을 목록·상세·모아 보기가 공유',t_json:'GET /menus, GET·POST /reviews',t_dark:'평 쓰기 후 알림 받기는 기본 꺼짐, 거절 버튼을 허용과 같은 크기로',t_anim:'목록→상세 Hero, 별점 누를 때 AnimatedScale + Reduce Motion. AI 초안에서 duration 과한 것 고침',t_ai:"'오늘의 한 줄 추천'을 사전 생성 답 + 5초 로딩(FutureBuilder 4상태)",diff:'① 화면만 있던 중간 앱을 json-server 읽기·쓰기로 실제 동작 ② 화면마다 따로 있던 상태를 Provider 하나로 ③ 목록→상세 Hero 애니메이션(AI 협업)',dir:['더 단단하게','더 친절하게'],dirwhy:"기록이 남지 않는다는 리뷰가 많아 '더 단단하게'(POST + 초안 저장). 3D 카드는 시간이 남으면.",api:'날씨 (Open-Meteo)',apiuse:"비가 오면 '오늘의 추천'을 국물 메뉴로",d1:'저장소 정리, AGENTS.md, 오늘 메뉴 FutureBuilder',d2:'아키텍처 그림, Provider 분리, 상세·평 쓰기, Form 검증',d3:'POST /reviews, 데이터 흐름 뷰, 날씨 연동',d4:'실기기 1대 설치, 사용자 리뷰 3명, 고친 것 커밋, 발표자료',d5:'v2.0 태그, 발표 영상 6분과 발표자료, 리뷰 기록',ask:"화면 ⑤ '내 기록'이 꼭 필요한지 모르겠어요",mnote:'',mok:false,hl_dark:['다크패턴 6가지 점검','같은 무게의 선택지'],dark:['미리 체크된 선택'],darkfix:"✕ 평 저장 시 '광고 메뉴 알림 받기'가 미리 체크됨 → ○ 기본 꺼짐, '허용·나중에' 같은 크기",hl_anim:['Hero · AnimatedSwitcher','Reduce Motion'],hl_ai:['AI 생성물 판정','사전 생성 답 + 5초 로딩']});render();flash('예시를 채웠어요. ①~⑤를 내 앱 내용으로 바꿔 쓰세요.')});
+let left=1800,tid=null;const show=()=>{$('clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0')};
+$('tstart').addEventListener('click',()=>{if(tid){clearInterval(tid);tid=null;$('tstart').textContent='계속'}else{tid=setInterval(()=>{left=Math.max(0,left-1);show();if(!left){clearInterval(tid);tid=null;$('tstart').textContent='끝';$('clock').textContent='멘토링'}},1000);$('tstart').textContent='잠깐 멈춤'}});
+$('treset').addEventListener('click',()=>{clearInterval(tid);tid=null;left=1800;show();$('tstart').textContent='시작'});
+render();
+}
+</script>
+</body>
+</html>

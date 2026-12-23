@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>기말 프로젝트 공지 GAI3008</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+[hidden]{display:none!important}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1420);--ink:light-dark(#0e1b2b,#e8eef6);--soft:light-dark(#4a5a6e,#a9b8ca);--line:light-dark(#dbe4ee,#22344a);--deep:light-dark(#02569b,#0d2c4d);--sky:#54c5f8;--skyt:light-dark(#e6f6fe,#12304a);--coral:light-dark(#e8553b,#ff7a5f);--coralt:light-dark(#fdeae6,#3a1d17);--card:light-dark(#f5f8fb,#111e2e);--hl:light-dark(#fff3b0,#3a3311)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans KR",system-ui,sans-serif;margin:0}
+h1,h2,h3{font-family:"IBM Plex Sans KR","Noto Sans KR",sans-serif;letter-spacing:-.02em;line-height:1.2;margin:0}
+.pad{padding-inline:max(5vw,16px)}
+.wrap{max-width:980px;margin:0 auto}
+header{background:var(--deep);color:#fff;padding-block:36px 30px}
+header .kick{font-size:14px;color:#cfe6f7}
+header h1{font-size:clamp(28px,4.4vw,42px);margin:8px 0}
+header .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:13.5px}
+header .meta span{border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:2px 10px}
+header a{color:#fff}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.toc a{background:rgba(255,255,255,.14);border-radius:10px;padding:6px 12px;text-decoration:none;font-weight:700;font-size:14.5px}
+main section{padding-block:34px;border-bottom:1px solid var(--line)}
+h2{font-size:clamp(22px,3vw,28px);margin-bottom:14px}
+h2 small{font-size:14px;font-weight:500;color:var(--soft);margin-left:8px}
+.glance{display:grid;grid-template-columns:140px minmax(0,1fr);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.glance>div{padding:10px 14px;border-top:1px solid var(--line)}
+.glance>div:nth-child(-n+2){border-top:0}
+.glance>div:nth-child(odd){background:var(--card);font-weight:700}
+.dl{color:var(--coral);font-weight:700}
+.sched{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.sched b{display:inline-block;min-width:118px}
+.prog{display:flex;align-items:center;gap:12px;margin-bottom:12px;font-size:14.5px}
+.bar{flex:1;height:10px;border-radius:999px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--coral);transition:width .3s}
+.cg{border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-top:10px}
+.cg.hl{background:var(--hl);border-color:#d4a514}
+.cg h3{font-size:17px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.cg ul{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.cg label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.cg input{width:19px;height:19px;margin-top:4px;flex:none;accent-color:var(--coral)}
+.cg input:checked+span{color:var(--soft);text-decoration:line-through}
+.hlb{display:inline-block;font:700 11.5px "Noto Sans KR",sans-serif;font-style:normal;background:#f5c518;color:#3a2c00;border-radius:999px;padding:1px 8px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{background:var(--card);font-size:14px}
+td:first-child{width:36px;color:var(--soft)}
+.how{margin-top:14px;display:grid;gap:6px}
+.how div{display:grid;grid-template-columns:190px minmax(0,1fr);gap:10px}
+.tbd{display:inline-block;border:1px dashed var(--coral);color:var(--coral);border-radius:8px;padding:0 8px;font-size:13.5px;font-weight:700;margin-left:8px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.box{border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.box.warn{border:2px solid var(--coral)}
+.box h3{font-size:17px;margin-bottom:6px}
+.box ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.box.tb ul{list-style:none;padding:0}
+.score{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.score div{background:var(--card);border-radius:12px;padding:12px}
+.score b{display:block;font:700 28px "IBM Plex Sans KR",sans-serif;color:var(--deep)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .score b{color:var(--sky)}}
+:root[data-theme=dark] .score b{color:var(--sky)}
+pre{background:#0e1b2b;color:#e6eef7;border-radius:12px;padding:16px;font:13.5px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:420px;overflow:auto}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+button,.btn{font:700 14.5px "Noto Sans KR",sans-serif;border:0;border-radius:10px;padding:8px 14px;background:var(--coral);color:#fff;cursor:pointer;text-decoration:none}
+.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#st{font-size:14px;color:var(--soft)}
+footer{padding-block:22px;font-size:13px;color:var(--soft)}
+@media(max-width:700px){.glance{grid-template-columns:minmax(0,1fr)}.glance>div:nth-child(2){border-top:0}.glance>div:nth-child(odd):not(:first-child){border-top:1px solid var(--line)}.two,.score{grid-template-columns:minmax(0,1fr)}.how div{grid-template-columns:minmax(0,1fr)}.sched b{display:block}}
+@media print{.toc,.btns,#lms-sec,.prog button{display:none}section{break-inside:auto}li,tr,.box{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}header{background:none;color:#000}header *{color:#000!important}}
+</style>
+</head>
+<body>
+<header class="pad"><div class="wrap">
+ <div class="kick">GAI3008-01 응용모바일프로그래밍 · 2026-2학기 · 공지</div>
+ <h1>[공지] 기말 프로젝트 안내</h1>
+ <p class="fixed" style="margin:6px 0 0">기말 가이드 <b>v2.2 고정본</b> · 2026-12-03 · 온라인 https://hongsw.github.io/gai3008-final-starter/guide/ · <a href="GAI3008_final_guide_v2.2.pdf" download style="color:inherit;font-weight:700">📄 PDF로 받기</a></p>
+ <p>중간고사 앱을 <b>v2</b>로 키워 실기기에서 돌리고, 사용자에게 보여 주고, 발표합니다. 최종 제출 <b>12/23 (수) 23:59</b>.</p>
+ <div class="meta"><span>게시 2026-12-03</span><span>공지 v1.0</span><span><a href="index.html">자세한 기말 가이드</a></span><span><a href="plan.html">기말 틀 잡기 캔버스</a></span></div>
+ <nav class="toc"><a href="#glance">한눈에</a><a href="#check">1 체크리스트</a><a href="#submit">2 제출 자료</a><a href="#caution">3 주의 사항</a><a href="#score">평가</a><a href="#lms-sec">LMS용 텍스트</a></nav>
+</div></header>
+<main class="pad"><div class="wrap">
+
+<section id="glance"><h2>한눈에</h2>
+ <div class="glance">
+  <div>과제</div><div>중간고사 앱 v2: 필수 5단계(문제 · 흐름 · 데이터 · 폰에서 · 알리기) + 자유 확장 1~2개 + <b>기말 강조 3가지</b>(애니메이션 · AI 협업 · 다크패턴 1개)</div>
+  <div>형태</div><div><b>개인 과제</b> · 혼자 만들고, 모든 커밋은 본인 이름으로</div>
+  <div>일정</div><div><ul class="sched"><li><b>12/3 수업</b>앱 방향 정하기: 틀 잡기 캔버스 → 멘토링, docs/goal.md · docs/menu.md</li><li><b>12/10 수업</b>진행 방식 확인 필요 · 개인 발표는 <b>6분 영상</b>으로 녹화해 12/23 최종 제출에 넣는다</li><li><b>12/17 수업</b>자율 · 회고, 사용자 리뷰 2~3명 받고 반영</li><li><b class="dl">12/23 (수) 23:59</b><span class="dl">최종 제출</span></li></ul></div>
+  <div>제출 위치</div><div><span class="tbd" style="margin:0">확인 필요</span></div>
+ </div>
+</section>
+
+<section id="check"><h2>1. 제출 전 체크리스트<small>하나씩 체크하세요. 체크는 이 브라우저에만 저장됩니다</small></h2>
+ <div class="prog"><span id="cnt">0 / 19</span><div class="bar"><i id="barfill"></i></div><button type="button" class="ghost" id="reset">체크 지우기</button></div>
+ <div class="cg"><h3>기본 5단계</h3><ul><li><label><input type="checkbox" data-k="c1"><span>문제: 누구의 어떤 순간을 바꾸는지, 리뷰 한 줄이나 저니 최저점 하나를 근거로 댔다</span></label></li><li><label><input type="checkbox" data-k="c2"><span>흐름: 화면 5개가 이어지고, 그중 3개 이상이 실제로 동작한다</span></label></li><li><label><input type="checkbox" data-k="c3"><span>데이터: Provider로 두 화면 이상이 같은 상태를 쓰고, json-server에서 읽고 쓴다. 로딩·오류·빈·데이터 4상태가 보인다</span></label></li><li><label><input type="checkbox" data-k="c4"><span>폰에서: 실기기 1대에 설치했다(사진 + 30초 데모 영상). 안 되면 이유를 적고 에뮬레이터 영상으로 대신했다</span></label></li><li><label><input type="checkbox" data-k="c5"><span>알리기: 가상 스토어 페이지 한 장(이름, 부제, 짧은 설명, 스크린샷 3장)</span></label></li></ul></div><div class="cg hl"><h3><em class="hlb">기말 강조</em>기말 강조 3가지</h3><ul><li><label><input type="checkbox" data-k="c7"><span>애니메이션: 움직임 1개 이상을 넣고 &quot;왜 움직이나&quot;(맥락을 잇는다 · 결과를 알린다)를 한 문장으로 남겼다. Reduce Motion을 존중한다</span></label></li><li><label><input type="checkbox" data-k="c8"><span>AI 협업: AI와 함께 만든 것의 받아들임·고침·버림을 커밋에 남겼다. AI 기능은 서버를 거치거나 준비한 답 + 5초 로딩으로 보여 주고, API 키는 앱과 저장소에 없다</span></label></li><li><label><input type="checkbox" data-k="c6"><span>다크패턴 1개: 6가지 중 1개를 일부러 설계해 &quot;다크패턴 예시&quot;로 표시하고, 정직한 버전과 나란히 비교했다</span></label></li></ul></div><div class="cg"><h3>설계와 검증</h3><ul><li><label><input type="checkbox" data-k="c9"><span>중간 → 기말에서 달라진 것 3가지를 말할 수 있다(발표 3번 슬라이드)</span></label></li><li><label><input type="checkbox" data-k="c10"><span>시스템 아키텍처 그림(그리기 → 이해 → 코드와 확인)과 데이터 흐름 뷰가 있다</span></label></li><li><label><input type="checkbox" data-k="c11"><span>앱을 2~3명에게 보여 주고 받은 리뷰와, 그래서 고친 것을 기록했다</span></label></li></ul></div><div class="cg"><h3>과정 기록 (git)</h3><ul><li><label><input type="checkbox" data-k="c12"><span>빌드가 성공할 때마다 커밋했다(마지막에 한 번에 올리지 않았다)</span></label></li><li><label><input type="checkbox" data-k="c13"><span>커밋 메시지 마지막 줄에 AI 사용을 적었다 (AI: 도구 / 받아들임 / 고침 / 버림)</span></label></li><li><label><input type="checkbox" data-k="c14"><span>저장소에 AGENTS.md, docs/goal.md, docs/progress.md, docs/menu.md, README가 있다</span></label></li><li><label><input type="checkbox" data-k="c15"><span>마지막으로 빌드가 성공한 커밋에 태그 v2.0을 붙이고 push했다</span></label></li><li><label><input type="checkbox" data-k="c16"><span>API 키, 비밀번호, 개인정보를 커밋하지 않았다 (.env는 .gitignore에)</span></label></li></ul></div><div class="cg"><h3>발표 영상</h3><ul><li><label><input type="checkbox" data-k="c17"><span>6분 안에 ① 문제 → ② 설계 결정(아키텍처 · 데이터 흐름) → ③ 실기기 데모 → ④ 알리기(리뷰 · 스토어 · 다크패턴 비교)로 녹화했다</span></label></li><li><label><input type="checkbox" data-k="c18"><span>슬라이드와 실기기 화면이 보이고, 본인 목소리가 끝까지 들리는지 영상을 처음부터 끝까지 확인했다</span></label></li><li><label><input type="checkbox" data-k="c19"><span>다른 두 사람의 발표에 유지·바꿀 점·질문 3줄을 남겼다 (방식 확인 필요)</span></label></li></ul></div>
+</section>
+
+<section id="submit"><h2>2. 제출 자료<small>마감 <span class="dl">12/23 (수) 23:59</span></small></h2>
+ <table><thead><tr><th>#</th><th>자료</th><th>내용 · 형식</th></tr></thead><tbody><tr><td>1</td><td><b>GitHub 저장소 URL + 태그 <code>v2.0</code></b></td><td>README, AGENTS.md, docs/goal.md · progress.md · menu.md 포함. 마지막으로 빌드가 성공한 커밋에 태그</td></tr><tr><td>2</td><td><b>발표 영상 6분 + 발표자료</b></td><td>슬라이드 · 실기기 데모 · 본인 목소리. 파일 형식·용량: 확인 필요</td></tr><tr><td>3</td><td><b>30초 실기기 데모 영상</b></td><td>실기기에서 찍은 데모. 발표 영상 안에 넣어도 됨</td></tr><tr><td>4</td><td><b>실기기 설치 사진</b></td><td>실기기 1대. 안 되면 이유 + 에뮬레이터 영상</td></tr><tr><td>5</td><td><b>스토어 페이지 이미지 1장</b></td><td>이름, 부제, 짧은 설명, 스크린샷 3장</td></tr><tr><td>6</td><td><b>사용자 리뷰 기록</b></td><td>2~3명: 누가, 무엇을 해 봤고, 어디서 막혔고, 그래서 무엇을 고쳤나</td></tr><tr><td>7</td><td><b>포트폴리오</b></td><td>11~15주 기록과 회고</td></tr></tbody></table>
+ <div class="how">
+  <div><b>제출 위치</b><span><span class="tbd" style="margin:0">확인 필요</span></span></div>
+  <div><b>파일 이름 규칙</b><span><span class="tbd" style="margin:0">확인 필요</span></span></div>
+  <div><b>영상 · 큰 파일 내는 방법</b><span><span class="tbd" style="margin:0">확인 필요</span> (링크 또는 업로드)</span></div>
+ </div>
+</section>
+
+<section id="caution"><h2>3. 주의 사항</h2>
+ <div class="two">
+  <div class="box warn"><h3>정해진 것</h3><ul><li>개인 과제입니다. 모든 커밋은 본인 이름으로 남깁니다. <b>이번 학기 동안 남긴 커밋은 모두</b> 과정 기록으로 인정합니다.</li><li><b>커밋 기록이 없는 기능은 발표와 평가의 증거로 인정하지 않습니다.</b> 마지막에 한 번에 올린 커밋은 과정으로 보지 않습니다.</li><li>기록을 지우거나 고치지 않습니다: git push --force, rebase, reset --hard, commit --amend 금지.</li><li>AI는 함께 써도 됩니다. 다만 무엇을 받아들이고, 고치고, 버렸는지 커밋에 남깁니다. AI 답과 공식 문서가 다르면 문서를 따릅니다.</li><li>AI 기능은 실시간 연동이 아니어도 됩니다. 준비한 답을 5초 로딩 뒤 보여 주는 방식도 인정합니다.</li><li>API 키는 앱과 저장소에 넣지 않습니다(서버에 두거나 MOCK).</li><li>다크패턴은 <b>학습용 예시로 딱 1개</b>만 넣습니다. 화면에 &quot;다크패턴 예시&quot;를 표시하고, 정직한 버전으로 바꿔 볼 수 있게 하며, 실제 결제·개인정보 수집으로 이어지지 않게 합니다.</li><li>발표는 <b>6분 영상</b>으로 녹화해 최종 제출에 넣습니다. 본인 목소리로, 실기기 화면을 직접 보여 줍니다. 녹화 중 데모가 실패하면 다시 찍으면 됩니다.</li></ul></div>
+  <div class="box tb"><h3>확인 필요 <small style="font-weight:400;color:var(--soft)">정해지면 이 칸을 채웁니다</small></h3><ul><li><b>마감 뒤 늦은 제출 처리</b><span class="tbd">확인 필요</span></li><li><b>미제출 처리</b><span class="tbd">확인 필요</span></li><li><b>12/10 수업 진행 방식</b>(발표 영상 녹화 · 리허설 등)<span class="tbd">확인 필요</span></li><li><b>발표 영상에 대한 질의 · 동료 피드백 방식</b><span class="tbd">확인 필요</span></li><li><b>동료평가 방식과 반영</b><span class="tbd">확인 필요</span></li><li><b>다른 사람의 코드·디자인을 가져다 쓸 때 표시 방법과 처리</b><span class="tbd">확인 필요</span></li><li><b>문의 창구</b><span class="tbd">확인 필요</span></li></ul></div>
+ </div>
+</section>
+
+<section id="score"><h2>평가<small>수업계획서 기준</small></h2>
+ <div class="score"><div><b>20</b>기말 발표</div><div><b>20</b>포트폴리오와 회고</div><div><b>30</b>개인 앱(기본 9 + 자유 6), 설계, 과정 기록, 동료평가</div><div><b>10</b>출석</div></div>
+</section>
+
+<section id="lms-sec"><h2>LMS에 붙여 넣을 텍스트</h2>
+ <div class="btns"><button type="button" id="copy">텍스트 복사</button><a class="btn ghost" href="notice_lms.txt" download>.txt 받기</a><span id="st" role="status"></span></div>
+ <pre id="lms">[공지] GAI3008-01 응용모바일프로그래밍 기말 프로젝트 안내 (2026-2학기)
+
+게시 2026-12-03 · 가이드 v2.2 고정본
+자세한 가이드: https://hongsw.github.io/gai3008-final-starter/guide/
+기말 틀 잡기 캔버스: https://hongsw.github.io/gai3008-final-starter/guide/plan.html
+고정본 PDF (v2.2): https://hongsw.github.io/gai3008-final-starter/guide/GAI3008_final_guide_v2.2.pdf (첨부 파일과 같음)
+
+━━━━━━━━━━━━━━━━━━━━
+■ 한눈에
+━━━━━━━━━━━━━━━━━━━━
+- 과제: 중간고사 앱을 v2로 키워 실기기에서 돌리고, 사용자에게 보여 주고, 발표한다
+- 형태: 개인 과제 (혼자 만들기, 모든 커밋은 본인 이름)
+- 일정
+  · 12/3 (수업) 앱 방향 정하기: 틀 잡기 캔버스 → 멘토링, docs/goal.md · docs/menu.md
+  · 12/10 (수업) 진행 방식 확인 필요 — 개인 발표는 6분 영상으로 녹화해 12/23 최종 제출에 넣는다
+  · 12/17 (수업) 자율 · 회고, 사용자 리뷰 2~3명 받고 반영
+  · 12/23 (수) 23:59 최종 제출
+- 배점(수업계획서 기준): 기말 발표 20 · 포트폴리오와 회고 20 · 개인 앱 30(기본 9 + 자유 6, 설계, 과정 기록, 동료평가) · 출석 10
+
+━━━━━━━━━━━━━━━━━━━━
+■ 1. 제출 전 체크리스트
+━━━━━━━━━━━━━━━━━━━━
+[기본 5단계]
+□ 문제: 누구의 어떤 순간을 바꾸는지, 리뷰 한 줄이나 저니 최저점 하나를 근거로 댔다
+□ 흐름: 화면 5개가 이어지고, 그중 3개 이상이 실제로 동작한다
+□ 데이터: Provider로 두 화면 이상이 같은 상태를 쓰고, json-server에서 읽고 쓴다. 로딩·오류·빈·데이터 4상태가 보인다
+□ 폰에서: 실기기 1대에 설치했다(사진 + 30초 데모 영상). 안 되면 이유를 적고 에뮬레이터 영상으로 대신했다
+□ 알리기: 가상 스토어 페이지 한 장(이름, 부제, 짧은 설명, 스크린샷 3장)
+
+[기말 강조 3가지]
+□ 애니메이션: 움직임 1개 이상을 넣고 &quot;왜 움직이나&quot;(맥락을 잇는다 · 결과를 알린다)를 한 문장으로 남겼다. Reduce Motion을 존중한다
+□ AI 협업: AI와 함께 만든 것의 받아들임·고침·버림을 커밋에 남겼다. AI 기능은 서버를 거치거나 준비한 답 + 5초 로딩으로 보여 주고, API 키는 앱과 저장소에 없다
+□ 다크패턴 1개: 6가지(숨은 갱신, 순차 공개 가격, 미리 체크된 선택, 잘못된 계층 구조, 취소·탈퇴 방해, 반복 간섭) 중 1개를 일부러 설계해 &quot;다크패턴 예시&quot;로 표시하고, 정직한 버전과 나란히 비교했다
+
+[설계와 검증]
+□ 중간 → 기말에서 달라진 것 3가지를 말할 수 있다(발표 3번 슬라이드)
+□ 시스템 아키텍처 그림(그리기 → 이해 → 코드와 확인)과 데이터 흐름 뷰가 있다
+□ 앱을 2~3명에게 보여 주고 받은 리뷰와, 그래서 고친 것을 기록했다
+
+[과정 기록 (git)]
+□ 빌드가 성공할 때마다 커밋했다(마지막에 한 번에 올리지 않았다)
+□ 커밋 메시지 마지막 줄에 AI 사용을 적었다 (AI: 도구 / 받아들임 / 고침 / 버림)
+□ 저장소에 AGENTS.md, docs/goal.md, docs/progress.md, docs/menu.md, README가 있다
+□ 마지막으로 빌드가 성공한 커밋에 태그 v2.0을 붙이고 push했다
+□ API 키, 비밀번호, 개인정보를 커밋하지 않았다 (.env는 .gitignore에)
+
+[발표 영상]
+□ 6분 안에 ① 문제 → ② 설계 결정(아키텍처 · 데이터 흐름) → ③ 실기기 데모 → ④ 알리기(리뷰 · 스토어 · 다크패턴 비교)로 녹화했다
+□ 슬라이드와 실기기 화면이 보이고, 본인 목소리가 끝까지 들리는지 영상을 처음부터 끝까지 확인했다
+□ 다른 두 사람의 발표에 유지·바꿀 점·질문 3줄을 남겼다 (방식 확인 필요)
+
+━━━━━━━━━━━━━━━━━━━━
+■ 2. 제출 자료 (마감 12/23 (수) 23:59)
+━━━━━━━━━━━━━━━━━━━━
+1) GitHub 저장소 URL + 태그 v2.0 (README, AGENTS.md, docs/ 포함)
+2) 발표 영상 6분 + 발표자료 (슬라이드 · 실기기 데모 · 본인 목소리)
+3) 30초 실기기 데모 영상 (발표 영상 안에 넣어도 됨)
+4) 실기기 설치 사진 (안 되면 이유 + 에뮬레이터 영상)
+5) 스토어 페이지 이미지 1장
+6) 사용자 리뷰 기록 (2~3명: 누가, 무엇을 해 봤고, 어디서 막혔고, 그래서 무엇을 고쳤나)
+7) 포트폴리오 (11~15주 기록과 회고)
+
+- 제출 위치: (확인 필요)
+- 파일 이름 규칙: (확인 필요)
+- 영상 · 큰 파일을 내는 방법(링크/업로드): (확인 필요)
+
+━━━━━━━━━━━━━━━━━━━━
+■ 3. 주의 사항
+━━━━━━━━━━━━━━━━━━━━
+[정해진 것]
+- 개인 과제입니다. 모든 커밋은 본인 이름으로 남깁니다. 이번 학기 동안 남긴 커밋은 모두 과정 기록으로 인정합니다.
+- 커밋 기록이 없는 기능은 발표와 평가의 증거로 인정하지 않습니다. 마지막에 한 번에 올린 커밋은 과정으로 보지 않습니다.
+- 기록을 지우거나 고치지 않습니다: git push --force, rebase, reset --hard, commit --amend 금지.
+- AI는 함께 써도 됩니다. 다만 무엇을 받아들이고, 고치고, 버렸는지 커밋에 남깁니다. AI 답과 공식 문서가 다르면 문서를 따릅니다.
+- AI 기능은 실시간 연동이 아니어도 됩니다. 준비한 답을 5초 로딩 뒤 보여 주는 방식도 인정합니다.
+- API 키는 앱과 저장소에 넣지 않습니다(서버에 두거나 MOCK).
+- 다크패턴은 학습용 예시로 딱 1개만 넣습니다. 화면에 "다크패턴 예시"를 표시하고, 정직한 버전으로 바꿔 볼 수 있게 하며, 실제 결제·개인정보 수집으로 이어지지 않게 합니다.
+- 발표는 6분 영상으로 녹화해 최종 제출에 넣습니다. 본인 목소리로, 실기기 화면을 직접 보여 줍니다. 녹화 중 데모가 실패하면 다시 찍으면 됩니다.
+
+[확인 필요 (정해지면 채웁니다)]
+- 마감 뒤 늦은 제출 처리: (확인 필요)
+- 미제출 처리: (확인 필요)
+- 12/10 수업 진행 방식(발표 영상 녹화 · 리허설 등): (확인 필요)
+- 발표 영상에 대한 질의 · 동료 피드백 방식: (확인 필요)
+- 동료평가 방식과 반영: (확인 필요)
+- 다른 사람의 코드·디자인을 가져다 쓸 때 표시 방법과 처리: (확인 필요)
+- 문의 창구: (확인 필요)
+</pre>
+</section>
+</div></main>
+<footer class="pad"><div class="wrap">GAI3008-01 응용모바일프로그래밍 · 2026-2학기 · 연세대학교 글로벌인재대학 · 홍승우 · ⓒ 2026 Baryon Labs · 공지 v1.0 (2026-12-03)</div></footer>
+<script>
+{const K='gai3008-notice-ck-v1',$=id=>document.getElementById(id),bx=[...document.querySelectorAll('input[data-k]')];
+let st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')||{}}catch(e){}
+const upd=()=>{const d=bx.filter(b=>b.checked).length;$('cnt').textContent=d+' / '+bx.length;$('barfill').style.width=(100*d/bx.length)+'%'};
+bx.forEach(b=>{b.checked=!!st[b.dataset.k];b.addEventListener('change',()=>{st[b.dataset.k]=b.checked;try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}upd()})});
+$('reset').addEventListener('click',()=>{st={};bx.forEach(b=>b.checked=false);try{localStorage.removeItem(K)}catch(e){}upd()});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('lms').textContent);$('st').textContent='복사했어요. LMS 공지에 붙여 넣으세요.'}catch(e){$('st').textContent='복사가 막혀 있어요. 텍스트를 직접 선택해 복사하세요.'}});
+upd()}
+</script>
+</body>
+</html>

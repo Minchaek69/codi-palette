@@ -1,0 +1,49 @@
+# 데모 사이트 배포 — 원본 템플릿 저장소에서만 돈다.
+# "Use this template"으로 복사한 학생 저장소에서는 아래 if 조건 때문에 건너뛴다(실패 표시 없음).
+# 서버(json-server)가 없는 Pages용이라 --dart-define=DEMO=true(메모리 Repository)로 빌드한다.
+name: Deploy demo site (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'hongsw/gai3008-final-starter'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.0
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build web --release --dart-define=DEMO=true --base-href /gai3008-final-starter/
+      # 기말 프로젝트 가이드(정적 HTML · PDF)를 /guide/ 아래에 함께 올린다. docs/ 마크다운은 올리지 않는다.
+      - run: cp -R guide build/web/guide
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    if: github.repository == 'hongsw/gai3008-final-starter'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
