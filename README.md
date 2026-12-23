@@ -6,18 +6,23 @@ GAI3008 기말 프로젝트 · Flutter 3.44 · 패키지는 `provider`, `http` �
 
 ![내 옷장 화면](docs/screenshots/hero.png)
 
+**30초 데모 영상**: [docs/demo.mp4](docs/demo.mp4) (iOS 시뮬레이터에서 녹화)
+
 ---
 
 ## 1. 앱 소개
 
 옷은 **촬영 · 사진 선택 · 링크(Pinterest, 쇼핑몰, 이미지 주소)** 로 넣습니다. 사진을 넣으면 **배경을 지우고 옷만 오려
-스티커**로 만들고 색을 읽어 채웁니다. 두께와 분위기를 고르면 추천에 쓰입니다. 화면은 스티커북처럼 종이 위에 오린 옷을 붙인 모습입니다.
+스티커**로 만들고 색을 읽어 채웁니다. 두께와 분위기를 고르면 추천에 쓰입니다. 화면은 바탕을 비우고 오린 옷만 크게 보여 줍니다.
 
 - **오늘**: 7일의 날씨(체감 온도 · 바람 · 비)와 일정을 보고 코디를 추천하고 이유를 적습니다. 마음에 들면 '오늘은 이걸로 고정'.
+  비 예보가 있으면 **우산 챙기기**를 알리고, **'새 옷으로'** 를 누르면 없는 옷이 섞인 코디와 그 옷을 내 옷과 몇 가지로 **돌려 입는지** 보여 줍니다.
 - **옷장**: 오린 옷 모아 보기와 색 띠 보기. **최애** 표시, 옷마다 '언제 입을까요?'로 입을 날을 정할 수 있습니다.
 - **영감**: 겉옷 · 윗옷 · 아래옷 · 신발 블록. '다른 추천'은 무작위가 아니라 **그날 날씨에 맞는 순서대로** 보여 줍니다(더우면 겉옷 없이).
 - **일정 · 일기**: 기온이 보이는 달력과, 나가기 전 전신 사진을 오려 붙이고 글을 쓰는 **코디 일기**.
+  '여행' 일정에는 **가방 싸기**가 있어, 여행지의 날마다 날씨로 코디를 만들고 겉옷 · 바지 · 신발은 돌려 입어 적게 챙기게 합니다.
 - **쇼핑**: 갖고 싶은 옷을 링크나 캡처로 넣는 **위시 항아리**. 하나를 누르면 내 옷장과 겹치는지, 몇 벌의 코디가 나오는지 봅니다.
+- **☰ 메뉴**: 취향과 자주 가는 곳을 고르는 **내 스타일**, 옷 한 벌에서 시작하는 **옷 하나로 코디**, 라벨 기호와 옷감별 **세탁법**.
 
 ## 2. 문제와 목적
 
@@ -48,7 +53,7 @@ GAI3008 기말 프로젝트 · Flutter 3.44 · 패키지는 `provider`, `http` �
 | 상태 공유 | `provider` + `ChangeNotifier` | `lib/viewmodels/` (옷 · 일정 · 날씨 · 영감 · 위시 · 일기 · 설정) |
 | 네트워크 | `http` + `Future` · async/await | `lib/data/*_repository.dart` (GET · POST · PATCH · DELETE) |
 | 서버 | json-server 0.17.4 | `server/` (`/items` `/plans` `/looks` `/profile` `/diary`) |
-| 추천 계산 | 순수 Dart | `lib/logic/` (`outfit` 추천 · `recommend_blocks` 영감 순서 · `shopping` 쇼핑) |
+| 추천 계산 | 순수 Dart | `lib/logic/` (`outfit` 추천 · `recommend_blocks` 영감 순서 · `shopping` 쇼핑 · `buy_look` 새 옷과 돌려 입기 · `pack` 가방 싸기) |
 | 색 계산 | 순수 Dart (redmean 거리 · HSL 색상환) | `lib/widgets/color_match.dart` |
 | 날씨 (읽기만) | Open-Meteo 공개 예보, API 키 없음 | `lib/data/weather_repository.dart` |
 | 사진 | iOS · Android 네이티브 코드와 웹 파일 선택을 직접 연결 | `lib/data/photo_picker*.dart` |
@@ -110,15 +115,16 @@ flowchart LR
 
 | 화면 | 하는 일 | 핵심 요소 |
 |---|---|---|
-| 오늘 | 날씨 + 일정 → 코디 추천, 고정 · 풀기 | 추천 이유, 예보 실패 시 평년 기온 안내 |
+| 오늘 | 날씨 + 일정 → 코디 추천, 고정 · 풀기, 내 옷으로 / 새 옷으로 | 추천 이유, 우산 알림, 예보 실패 시 평년 기온 안내 |
 | 옷장 | 오린 옷 / 색 띠 두 가지 모습, 종류 필터, 최애 | FutureBuilder 4상태(로딩 · 오류 · 빈 · 데이터) |
 | 옷 상세 | 색 · 메모 · 입을 날 정하기 · AI 코디 팁(예시) | Provider 공유, Hero 전환 |
 | 옷 추가/수정 | 사진 · 링크, 배경 지우기, 색 읽기, 검증 → POST/PATCH | Form 검증, 다크패턴 비교 |
 | 영감 | 날씨 추천 순서대로 블록 넘기기, 사진 따라 입기 | 블록마다 고정, 동작 줄이기 |
 | 일정 · 일정 폼 | 기온 달력, 시각 · 종류 · 도시 | Form 검증 → POST/PATCH/DELETE |
+| 가방 싸기 | 여행지 날씨로 챙길 옷과 날마다의 코디, 챙긴 것 표시 | 표시할 때마다 PATCH, 돌려 입기 계산 |
 | 코디 일기 | 전신 사진 오려 붙이기, 글, 종이 색 · 배치 바꾸기 | 끌기 · 확대 · 돌리기, 되돌리기 |
 | 쇼핑 | 위시 항아리, 내 옷장과 비교, 모자란 옷 찾기 | 링크 · 캡처 → 옷 한 벌씩 오리기 |
-| ☰ 메뉴 | 최애 · 색 매칭 · 종류 통계 | Provider 공유 상태, 순수 Dart 색 계산 |
+| ☰ 메뉴 | 내 스타일 · 옷 하나로 코디 · 세탁법 · 최애 · 색 매칭 · 종류 통계 | Provider 공유 상태, 순수 Dart 색 계산 |
 
 **움직임 하나와 이유** — 옷장의 작은 옷이 상세의 큰 옷으로 이어지는 Hero 전환.
 **왜 움직이나: 방금 누른 옷이 어디로 갔는지 눈으로 따라가게 하려고.** 기기의 '동작 줄이기(Reduce Motion)'가 켜져 있으면
@@ -126,9 +132,9 @@ flowchart LR
 
 ## 5. 검증과 고찰
 
-- **테스트**: 추천 규칙 · 쇼핑 판단 · 폼 검증 · 4상태 · 달력 · Repository를 516개 테스트로 확인합니다. `flutter test` 통과.
+- **테스트**: 추천 규칙 · 쇼핑 판단 · 폼 검증 · 4상태 · 달력 · Repository를 624개 테스트로 확인합니다. `flutter test` 통과.
 - **실행해 본 곳**: 웹(Chrome)과 iOS 시뮬레이터. 실기기 카메라 촬영과 Android 빌드는 아직 확인하지 못했습니다.
-- **실기기**: (제출 때 실기기 설치 사진 + 30초 데모 영상 첨부 예정. 안 되면 에뮬레이터 영상으로 대체)
+- **데모 영상**: [docs/demo.mp4](docs/demo.mp4) — iOS 시뮬레이터에서 녹화했습니다. 실기기 설치 사진은 아직 없습니다.
 - **사용자 리뷰** (v2.0 '코디 팔레트' 때 받은 것. 실명 대신 "사용자 A"로 기록)
   - 사용자 A: "옷을 색이랑 같이 보니까 비슷한 옷 찾기 편하다. 색상코드 미리보기 좋음." → 반영: 폼에 실시간 미리보기 유지.
   - 사용자 B: "비슷한 색이랑 어울리는 색이 처음엔 헷갈렸다." → 반영: 매칭 화면에 '비슷한 색 / 어울리는 색' 탭을 나눠 구분.
@@ -151,6 +157,16 @@ flowchart LR
   - 배경이 복잡하거나 옷과 배경의 색이 비슷하면 오리지 못합니다. 그때는 원래 사진을 그대로 씁니다. iPhone(iOS 17 이상)이 가장 깨끗하게 오립니다.
   - 쇼핑몰이 외부 접속을 막으면 링크만으로는 사진을 못 가져옵니다. 그때는 캡처를 올리라고 안내합니다.
 
+### 화면 상태와 서버 읽기 · 쓰기
+
+| 로딩 | 오류 | 빈 | 데이터 |
+|---|---|---|---|
+| ![로딩](docs/screenshots/08_state_loading.png) | ![오류](docs/screenshots/06_state_error.png) | ![빈](docs/screenshots/07_state_empty.png) | ![데이터](docs/screenshots/01_list_data.png) |
+
+| 폼 검증 | POST 뒤 (위시에 담기) | PATCH 뒤 (최애 표시) | 다크패턴과 정직한 버전 |
+|---|---|---|---|
+| ![폼 검증](docs/screenshots/03_form_validation.png) | ![POST 뒤](docs/screenshots/05_after_post.png) | ![PATCH 뒤](docs/screenshots/05b_after_patch.png) | ![다크패턴](docs/screenshots/04_form_darkpattern.png) |
+
 ### 가상 스토어 페이지 (출시 연습)
 
 - **이름**: 내 옷장
@@ -165,6 +181,10 @@ flowchart LR
 | 일정 | 코디 일기 | 위시 항아리 |
 |---|---|---|
 | ![일정](docs/screenshots/11_plan.png) | ![코디 일기](docs/screenshots/13_diary.png) | ![위시 항아리](docs/screenshots/14_wish_jar.png) |
+
+| 새 옷 하나로 돌려 입기 | 여행 가방 싸기 | 옷 하나로 코디 |
+|---|---|---|
+| ![돌려 입기](docs/screenshots/16_reuse.png) | ![가방 싸기](docs/screenshots/17_pack.png) | ![옷 하나로 코디](docs/screenshots/18_style_one.png) |
 
 ## 6. 실행 방법
 
@@ -197,13 +217,14 @@ flutter analyze && flutter test && flutter build web
 - 날씨: Open-Meteo https://open-meteo.com (CC BY 4.0) · 날씨 코드: WMO 4677
 - **예시 사진** (`assets/closet/`, 모두 배경을 지우고 크기를 줄였습니다)
   - 신발 · 가방 · 모자 · 머플러 등 소품: Amazon Berkeley Objects, © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) https://amazon-berkeley-objects.s3.amazonaws.com/index.html
-  - 옷: clothing-dataset (CC0) https://github.com/alexeygrigorev/clothing-dataset
+  - 옷: clothing-dataset (CC0) https://github.com/alexeygrigorev/clothing-dataset · 고화질 원본 https://www.kaggle.com/datasets/agrigorev/clothing-dataset-full
   - 예시일 뿐 파는 상품이 아니며, 예시 위시의 가격도 지어낸 값입니다.
 - **AI 사용 기록** (자세한 건 커밋 끝 `AI:` 줄과 `docs/progress.md`)
   - 받아들임: 3층 구조 유지, FutureBuilder 4상태 패턴, redmean 거리 공식.
   - 고침: 어울리는 코디는 처음엔 보색만 제안했는데, 옷이 적을 때 겹치는 문제가 있어 유사색 2개까지 넣고 역할마다 이미 뽑힌 옷은 빼도록 고침.
   - 버림: 상세에 변경 이력까지 두자는 제안은 과제 범위를 넘어서 버림.
   - v2.1에서 받아들임: 날씨 · 일정 · 색을 점수로 합치는 추천 구조, 블록 맞추기. 고침: 추천 이유가 실제와 다른 문장들. 무작위 섞기를 날씨 추천 순서로 바꿈. 버림: 결과가 거의 없던 무료 이미지 검색 연동.
+  - 마지막 단계에서 받아들임: 한 가지만 새 옷으로 바꿔 보는 조합, 필요한 종류만 더 넣는 가방 계산. 고침: 저장 버튼을 빨리 두 번 누르면 두 번 담기던 버그. 버림: 값을 모르는 옷에 가격을 지어 붙이는 안, 서버가 필요한 푸시 알림.
 
 ---
 
