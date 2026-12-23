@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:codi_palette/viewmodels/diary_view_model.dart';
+import 'package:codi_palette/data/diary_repository.dart';
 import 'package:codi_palette/data/pin_repository.dart';
 import 'package:codi_palette/data/plan_repository.dart';
 import 'package:codi_palette/data/profile_repository.dart';
@@ -223,6 +225,9 @@ void main() {
             ),
             ChangeNotifierProvider(
               create: (_) => SettingsViewModel(MemoryProfileRepository()),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => DiaryViewModel(MemoryDiaryRepository()),
             ),
             ChangeNotifierProvider(
               create: (_) => PlanViewModel(

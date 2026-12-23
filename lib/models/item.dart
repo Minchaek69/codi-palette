@@ -19,6 +19,7 @@ class Item {
     this.price = '',
     this.favorite = false,
     this.wearOn = const [],
+    this.laundry = '',
   });
 
   /// json-server 0.17은 숫자 id, 1.x는 문자 id를 만든다 → 둘 다 받도록 문자열로 보관
@@ -36,6 +37,7 @@ class Item {
   final String price; // 가격 글자 그대로 (예: 39,000원, 없으면 '')
   final bool favorite; // 최애 — 추천에서 조금 더 먼저 고른다
   final List<String> wearOn; // 이 옷을 입기로 한 날 (YYYY-MM-DD) — 그날 추천에 꼭 넣는다
+  final String laundry; // 빨래에 넣은 날 (YYYY-MM-DD, 아니면 '') — 마를 때까지 추천에서 뺀다
 
   /// "#RRGGBB" → Color. 형식이 틀리면 회색을 돌려준다(앱을 멈추지 않게).
   Color get swatch {
@@ -63,6 +65,7 @@ class Item {
     final link = json['link'];
     final price = json['price'];
     final wearOn = json['wearOn'];
+    final laundry = json['laundry'];
     return Item(
       id: '$id',
       name: name,
@@ -78,6 +81,7 @@ class Item {
       price: price is String ? price : '',
       favorite: json['favorite'] == true,
       wearOn: wearOn is List ? [...wearOn.whereType<String>()] : const [],
+      laundry: laundry is String ? laundry : '',
     );
   }
 
@@ -96,6 +100,7 @@ class Item {
     'price': price,
     'favorite': favorite,
     'wearOn': wearOn,
+    'laundry': laundry,
   };
 
   /// 불변 객체 — 바꿀 때는 복사본을 만든다 (14주 copyWith)
@@ -114,6 +119,7 @@ class Item {
     String? price,
     bool? favorite,
     List<String>? wearOn,
+    String? laundry,
   }) {
     return Item(
       id: id ?? this.id,
@@ -130,6 +136,7 @@ class Item {
       price: price ?? this.price,
       favorite: favorite ?? this.favorite,
       wearOn: wearOn ?? this.wearOn,
+      laundry: laundry ?? this.laundry,
     );
   }
 }

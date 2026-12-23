@@ -362,7 +362,7 @@ void main() {
       tester,
       items: smallCloset.where((i) => i.category != '신발').toList(),
     );
-    expect(find.text('옷장에 없는 종류: 신발'), findsOneWidget);
+    expect(find.text('지금 없는 종류: 신발'), findsOneWidget);
     expect(find.text('아직 없어요'), findsOneWidget);
     final borrowed = [
       for (final p in tester.widgetList<ItemPicture>(find.byType(ItemPicture)))

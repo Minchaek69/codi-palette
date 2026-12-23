@@ -1,6 +1,7 @@
 // 영감의 '다른 추천' — 무작위가 아니라 그날 날씨에 맞는 순서대로 코디를 늘어놓는다.
 // 점수는 오늘 추천(outfit.dart)과 같은 것을 써서, 내 옷만 볼 때 첫 추천이 오늘 탭과 같다.
 import '../models/item.dart';
+import '../models/my_style.dart';
 import '../models/weather.dart';
 import 'inspire.dart';
 import 'josa.dart';
@@ -31,6 +32,8 @@ List<BlockIdea> recommendBlocks({
   required String look,
   Set<String> liked = const {},
   Set<String> recentlyWorn = const {},
+  MyStyle taste = const MyStyle(),
+  bool free = false,
   int count = 12,
 }) {
   if (count < 1) return const [];
@@ -61,6 +64,8 @@ List<BlockIdea> recommendBlocks({
     look: look,
     liked: liked,
     recentlyWorn: recentlyWorn,
+    taste: taste,
+    free: free,
     mustInclude: must,
     fixed: worn,
   );

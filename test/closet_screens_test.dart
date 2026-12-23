@@ -1,4 +1,8 @@
 // 메뉴에서 여는 화면(최애 · 색 매칭 · 종류 통계)과 넓은 창 · 큰 글자 · 흰 옷 테두리 테스트
+import 'package:codi_palette/viewmodels/plan_view_model.dart';
+import 'package:codi_palette/viewmodels/diary_view_model.dart';
+import 'package:codi_palette/data/plan_repository.dart';
+import 'package:codi_palette/data/diary_repository.dart';
 import 'dart:async';
 
 import 'package:codi_palette/data/profile_repository.dart';
@@ -122,6 +126,12 @@ void main() {
           ),
           ChangeNotifierProvider(
             create: (_) => SettingsViewModel(MemoryProfileRepository()),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => PlanViewModel(MemoryPlanRepository()),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => DiaryViewModel(MemoryDiaryRepository()),
           ),
         ],
         child: const MaterialApp(home: ClosetScreen()),

@@ -9,13 +9,16 @@ import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
 import '../widgets/ai_suggestion_card.dart';
 import '../widgets/app_style.dart';
+import '../widgets/care_card.dart';
 import '../widgets/collage.dart';
 import '../widgets/garment.dart';
 import '../widgets/motion.dart';
 import '../widgets/paper_bits.dart';
 import '../widgets/sticker_size.dart';
+import '../widgets/wear_record.dart';
 import '../widgets/wear_when_sheet.dart';
 import 'item_form_screen.dart';
+import 'style_one_screen.dart';
 
 /// 하트를 켜고 끈다. 저장하지 못해 되돌아갔으면 알려 준다 (목록 · 상세 · 최애 화면이 같이 쓴다)
 Future<void> toggleFavorite(BuildContext context, Item item) async {
@@ -156,7 +159,28 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               ),
               if (_card.owned) ...[
                 const SizedBox(height: 10),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: inkColor,
+                  ),
+                  onPressed: _deleting
+                      ? null
+                      : () => Navigator.of(context).push(
+                          motionRoute<void>(
+                            context,
+                            StyleOneScreen(start: _card),
+                          ),
+                        ),
+                  icon: const Icon(Icons.checkroom),
+                  label: const Text('이 옷으로 코디'),
+                ),
+                const SizedBox(height: 10),
                 WearDays(_card, enabled: !_deleting),
+                const SizedBox(height: 24),
+                WearRecord(_card, enabled: !_deleting),
+                const SizedBox(height: 24),
+                CareCard(_card, enabled: !_deleting),
               ],
               const SizedBox(height: 40),
               _NearbyColors(card: _card),

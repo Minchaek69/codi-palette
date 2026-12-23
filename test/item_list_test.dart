@@ -251,10 +251,9 @@ void main() {
     expect(find.text('최애로 담기'), findsNothing);
   });
 
-  testWidgets('메뉴: 탭으로 옮기고, 옷 추가 폼을 연다', (tester) async {
+  testWidgets('메뉴: 아래 탭과 겹치는 줄은 없고, 옷 추가 폼을 연다', (tester) async {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
-    final tab = tester.element(find.text('전체 2')).read<HomeTab>();
     Future<void> openMenu(String entry) async {
       tester
           .firstState<ScaffoldState>(find.byType(Scaffold).at(1))
@@ -266,13 +265,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await openMenu('일정');
-    expect(tab.index, HomeTab.plan);
-    tab.go(HomeTab.closet);
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsNothing); // 돌아와도 닫혀 있다
-
     await openMenu('옷 추가');
+    expect(find.byType(Drawer), findsNothing); // 고르면 닫힌다
     expect(find.byKey(const Key('field-name')), findsOneWidget);
   });
 

@@ -12,8 +12,11 @@ import '../data/photo_color.dart' show hexOf;
 import '../logic/inspire.dart';
 import '../logic/outfit.dart' show targetFor;
 import '../logic/recommend_blocks.dart';
+import '../logic/taste.dart';
+import '../logic/wear_log.dart';
 import '../models/item.dart';
 import '../models/look_photo.dart';
+import '../models/my_style.dart';
 import '../models/plan.dart';
 import '../models/weather.dart';
 import '../viewmodels/item_view_model.dart';
@@ -92,7 +95,8 @@ class _InspireScreenState extends State<InspireScreen> {
   BlockOptions _optionsOf(ItemViewModel vm) => blockOptions(
     ideaItems(
       _source,
-      closet: vm.lastLoaded,
+      // 세탁 중인 옷은 뺀다
+      closet: wearableOn(vm.lastLoaded, context.read<PlanViewModel>().today),
       wishes: vm.wishes,
       catalog: catalogItems,
     ),
@@ -122,11 +126,12 @@ class _InspireScreenState extends State<InspireScreen> {
     final liked = {for (final i in vm.paletteItems) i.id};
     final basis = [
       _day,
+      '${today.taste.toJson()} ${today.free}', // 내 스타일을 바꾸면 추천도 새로 만든다
       ...liked,
       '/',
       ...today.recentlyWorn,
       for (final i in vm.lastLoaded.followedBy(vm.wishes))
-        '${i.id} ${i.name} ${i.category} ${i.warmth} ${i.look} ${i.hex}',
+        '${i.id} ${i.name} ${i.category} ${i.warmth} ${i.look} ${i.hex} ${i.laundry}',
     ].join('|');
     final limits = [
       _source.name,
@@ -145,6 +150,8 @@ class _InspireScreenState extends State<InspireScreen> {
         look: today.look,
         liked: liked,
         recentlyWorn: today.recentlyWorn,
+        taste: today.taste,
+        free: today.free,
       );
       for (final i in _ideas) {
         _known[ideaKey(i.blocks)] = i;
@@ -884,6 +891,8 @@ class _Today {
     required this.look,
     required this.usualLook,
     required this.recentlyWorn,
+    required this.taste,
+    required this.free,
   });
 
   /// 버튼을 눌렀을 때처럼 그리는 중이 아니면 [listen]을 끈다
@@ -896,16 +905,21 @@ class _Today {
     // 아직 옷을 안 정한 일정부터 생각한다
     final plan =
         today.where((p) => p.outfit.isEmpty).firstOrNull ?? today.firstOrNull;
-    final city = of<SettingsViewModel>().cityOf(plan?.city ?? '');
+    final settings = of<SettingsViewModel>();
+    final city = settings.cityOf(plan?.city ?? '');
+    final taste = settings.myStyle;
     final usual = recentStyle(plans.plans, closet, plans.today).look;
     return _Today(
       day: dayKey(plans.today),
       city: city,
       status: weather.statusOf(city),
       weather: weather.day(city, plans.today),
-      look: plan?.look ?? planTypes['일상']!, // 오늘 탭과 같은 기준
+      // 오늘 탭과 같은 기준
+      look: plan?.look ?? freeDayLook(taste, plans.today).look,
       usualLook: usual,
       recentlyWorn: plans.wornAround(plans.today, exceptPlan: plan?.id),
+      taste: taste,
+      free: plan == null,
     );
   }
 
@@ -916,6 +930,8 @@ class _Today {
   final String look; // 오늘 어울리는 분위기
   final String? usualLook;
   final Set<String> recentlyWorn;
+  final MyStyle taste; // 내 스타일
+  final bool free; // 일정이 없는 날
 
   /// 추천이 달라지는 날씨와 분위기를 한 줄로 — 달라졌는지 견줄 때 쓴다
   String get key => [

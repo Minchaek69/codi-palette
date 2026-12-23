@@ -255,7 +255,7 @@ class _Missing extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('옷장에 없는 종류: ${kinds.join(', ')}', style: text.titleSmall),
+                Text('지금 없는 종류: ${kinds.join(', ')}', style: text.titleSmall),
                 if (onFind != null)
                   TextButton.icon(
                     style: TextButton.styleFrom(

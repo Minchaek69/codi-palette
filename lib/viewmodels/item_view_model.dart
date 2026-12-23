@@ -141,6 +141,10 @@ class ItemViewModel extends ChangeNotifier {
     );
   });
 
+  /// 빨래에 넣거나([day]) 다 말라서 꺼낸다(null)
+  Future<bool> setLaundry(String id, DateTime? day) =>
+      _change(id, (i) => i.copyWith(laundry: day == null ? '' : dayKey(day)));
+
   final _writes = <String, Future<bool>>{}; // 옷마다 보내는 중인 PATCH
   final _stored = <String, Item>{}; // 서버에 마지막으로 저장된 값 (되돌릴 때 쓴다)
   final _touched = <String>{}; // 이번 읽기를 시작한 뒤에 바꾼 옷
@@ -167,7 +171,13 @@ class ItemViewModel extends ChangeNotifier {
     } catch (_) {
       final (now, old) = (itemOf(id), _stored[id]!);
       if (now != null) {
-        _put(now.copyWith(favorite: old.favorite, wearOn: old.wearOn));
+        _put(
+          now.copyWith(
+            favorite: old.favorite,
+            wearOn: old.wearOn,
+            laundry: old.laundry,
+          ),
+        );
       }
       return false;
     } finally {
@@ -177,7 +187,9 @@ class ItemViewModel extends ChangeNotifier {
   }
 
   static bool _same(Item a, Item b) =>
-      a.favorite == b.favorite && listEquals(a.wearOn, b.wearOn);
+      a.favorite == b.favorite &&
+      a.laundry == b.laundry &&
+      listEquals(a.wearOn, b.wearOn);
 
   /// 읽는 사이에 바꾼 하트 · 입을 날은, 늦게 온 옛 값으로 덮지 않는다
   Item _keepMine(Item read) {
@@ -185,7 +197,11 @@ class ItemViewModel extends ChangeNotifier {
       return read;
     }
     final mine = itemOf(read.id);
-    return read.copyWith(favorite: mine?.favorite, wearOn: mine?.wearOn);
+    return read.copyWith(
+      favorite: mine?.favorite,
+      wearOn: mine?.wearOn,
+      laundry: mine?.laundry,
+    );
   }
 
   /// 목록을 다시 읽지 않고 한 벌만 바꿔 넣는다 (화면이 깜빡이지 않는다)

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../config.dart';
 import '../logic/josa.dart';
+import '../logic/wear_log.dart';
 import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
 import '../viewmodels/plan_view_model.dart';
@@ -470,7 +471,13 @@ class _StickerTile extends StatelessWidget {
               child: Tilted(tilt, child: ItemPicture(item, radius: 18)),
             ),
           ),
-          if (nextWear(item, context.watch<PlanViewModel>().today)
+          if (inLaundry(item, context.watch<PlanViewModel>().today))
+            Positioned(
+              left: math.max(2, place.left),
+              top: place.height * 0.1,
+              child: const StickerTag('세탁 중', tilt: -6, light: true),
+            )
+          else if (nextWear(item, context.watch<PlanViewModel>().today)
               case final day?)
             Positioned(
               left: math.max(2, place.left),
@@ -527,7 +534,9 @@ class _Band extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final liked = context.watch<ItemViewModel>().isInPalette(item.id);
-    final day = nextWear(item, context.watch<PlanViewModel>().today);
+    final today = context.watch<PlanViewModel>().today;
+    final washing = inLaundry(item, today);
+    final day = nextWear(item, today);
     final fg = onSwatch(item.swatch);
     final text = Theme.of(context).textTheme;
     // 큰 글씨에서는 이름 세 줄이 들어갈 만큼 높아진다
@@ -581,7 +590,7 @@ class _Band extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       [
-                        if (day != null) '$day 입어요',
+                        if (washing) '세탁 중' else if (day != null) '$day 입어요',
                         item.category,
                         if (item.code.isNotEmpty) item.code,
                       ].join(' · '),

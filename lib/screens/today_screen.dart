@@ -8,7 +8,10 @@ import 'package:provider/provider.dart';
 import '../data/catalog_items.dart';
 import '../logic/josa.dart';
 import '../logic/outfit.dart';
+import '../logic/taste.dart';
+import '../logic/wear_log.dart';
 import '../models/item.dart';
+import '../models/my_style.dart';
 import '../models/plan.dart';
 import '../models/weather.dart';
 import '../viewmodels/item_view_model.dart';
@@ -21,8 +24,10 @@ import '../widgets/city_picker.dart';
 import '../widgets/collage.dart';
 import '../widgets/motion.dart';
 import '../widgets/outfit_card.dart';
+import '../widgets/paper_bits.dart' show NameText, keepWords;
 import '../widgets/state_views.dart';
 import 'home_shell.dart';
+import 'my_style_screen.dart';
 import 'plan_form_screen.dart';
 
 /// StatefulWidget: 고른 날짜는 이 화면만 쓰는 값이라 setState로 바꾼다.
@@ -145,6 +150,7 @@ class _TodayScreenState extends State<TodayScreen> {
                       : null;
                   return _DayPage(
                     day: day,
+                    taste: context.watch<SettingsViewModel>().myStyle,
                     looks: notice == null ? _looksOf(context, day) : const [],
                     notice: notice,
                     // 떠 있는 탭 위까지, 스크롤 없이 보이는 높이
@@ -180,6 +186,8 @@ class _Look {
     required this.plan,
     required this.city,
     required this.weather,
+    required this.look,
+    required this.place,
     required this.status,
     required this.chosen,
     required this._ask,
@@ -192,6 +200,8 @@ class _Look {
   final Plan? plan; // null이면 일정이 없는 날
   final City city;
   final DayWeather weather;
+  final String look; // 그날의 분위기 — 일정이 없으면 자주 가는 곳이 정한다
+  final String place; // 분위기를 정한 곳 (일정이 있거나 고른 곳이 없으면 '')
   final WeatherStatus status;
   final List<Item> chosen; // 정해 둔 옷 (없거나 하나라도 사라졌으면 빈 목록)
   final Plan? twin; // 같은 날 이미 옷을 정한 다른 일정
@@ -202,7 +212,8 @@ class _Look {
 
   String get id => plan?.id ?? '';
   bool get ready => status != WeatherStatus.loading;
-  late final outfits = recommendOutfits(_ask(), count: 5);
+  late final request = _ask();
+  late final outfits = recommendOutfits(request, count: 5);
 }
 
 /// [day]에 입기로 해 둔 옷을 자리마다 하나씩. 겹치면 옷장에 나중에 넣은 옷을 쓴다.
@@ -252,6 +263,8 @@ List<_Look> _looksOf(BuildContext context, DateTime day) {
   }
 
   final kept = reservedOn(vm.lastLoaded, day);
+  final taste = settings.myStyle;
+  final free = freeDayLook(taste, day);
   final looks = <_Look>[];
   for (final p in plans.isEmpty ? <Plan?>[null] : plans) {
     final city = settings.cityOf(p?.city ?? '');
@@ -266,6 +279,8 @@ List<_Look> _looksOf(BuildContext context, DateTime day) {
         plan: p,
         city: city,
         weather: weather,
+        look: p?.look ?? free.look,
+        place: p == null ? free.place : '',
         status: weatherVm.statusOf(city),
         chosen: chosenOf(p),
         twin: twin,
@@ -273,9 +288,11 @@ List<_Look> _looksOf(BuildContext context, DateTime day) {
         reserved: kept.use,
         leftOut: kept.leftOut,
         ask: () => OutfitRequest(
-          closet: vm.lastLoaded,
+          closet: wearableOn(vm.lastLoaded, day), // 세탁 중인 옷은 뺀다
           weather: weather,
-          look: p?.look ?? planTypes['일상']!,
+          look: p?.look ?? free.look,
+          taste: taste,
+          free: p == null,
           liked: {for (final i in vm.paletteItems) i.id},
           fixed: kept.use,
           recentlyWorn: {
@@ -329,6 +346,7 @@ String _temps(DayWeather w) => '${w.high.round()}° / ${w.low.round()}°';
 class _DayPage extends StatefulWidget {
   const _DayPage({
     required this.day,
+    required this.taste,
     required this.looks,
     required this.notice,
     required this.room,
@@ -337,6 +355,7 @@ class _DayPage extends StatefulWidget {
   });
 
   final DateTime day;
+  final MyStyle taste;
   final List<_Look> looks;
   final Widget? notice; // 옷장 · 일정을 읽는 중이거나 읽지 못했을 때
   final double room; // 스크롤 없이 보이는 높이
@@ -359,6 +378,13 @@ class _DayPageState extends State<_DayPage> {
     if (old.day != widget.day) {
       _turn.clear();
       _saving.clear();
+    }
+    // 내 스타일을 바꾸고 돌아오면 가장 알맞은 첫 추천부터 보여 준다
+    if (old.taste != widget.taste) {
+      _turn.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Scrollable.maybeOf(context)?.position.jumpTo(0);
+      });
     }
   }
 
@@ -422,13 +448,20 @@ class _DayPageState extends State<_DayPage> {
     final weather = context.watch<WeatherViewModel>();
     final text = Theme.of(context).textTheme;
     final looks = widget.looks;
+    // 옷을 보여 준 뒤에만 한 번 권한다. 낮은 화면에서는 옷 자리를 줄이지 않게 단추 아래로 내린다
+    final invite =
+        context.watch<SettingsViewModel>().inviteStyle &&
+        looks.any((l) => l.ready && l.outfits.isNotEmpty);
     final parts = widget.notice != null
         ? [
             _Part(before: [widget.notice!]),
           ]
         : context.watch<ItemViewModel>().lastLoaded.isEmpty
         ? [_emptyCloset(looks)]
-        : [for (final (n, l) in looks.indexed) _part(l, n, home)];
+        : [
+            for (final (n, l) in looks.indexed)
+              _part(l, n, home, invite: invite && n == 0),
+          ];
 
     final head = [
       _pad(_headline(home, weather)),
@@ -622,7 +655,7 @@ class _DayPageState extends State<_DayPage> {
   }
 
   /// 일정 하나의 옷 · 단추 · 글. [n]은 그날의 몇 번째 일정인지
-  _Part _part(_Look l, int n, City home) {
+  _Part _part(_Look l, int n, City home, {bool invite = false}) {
     final plan = l.plan;
     final saving = _saving.contains(l.id);
     final small = Theme.of(context).textTheme.bodySmall;
@@ -634,7 +667,9 @@ class _DayPageState extends State<_DayPage> {
             if (n == 0) plan.title,
           ].join(' ');
     final about = plan == null
-        ? '정해 둔 일정이 없어 편한 옷차림으로 골라요'
+        ? l.place.isEmpty
+              ? '정해 둔 일정이 없어 편한 옷차림으로 골라요'
+              : '일정이 없어 ${l.place}에 어울리게'
         : [if (plan.time.isEmpty) '하루 종일', plan.type].join(' · ');
     final before = [
       if (n == 1)
@@ -682,7 +717,7 @@ class _DayPageState extends State<_DayPage> {
         notes: [
           OutfitNotes(
             outfit,
-            caption: about,
+            caption: _bound(context, about),
             advice: l.ready ? dressAdvice(w) : null,
           ),
         ],
@@ -733,13 +768,35 @@ class _DayPageState extends State<_DayPage> {
         notes: twin,
       );
     }
-    final outfit = _withReserved(l, l.outfits[_at(l)]);
+    final found = _withReserved(l, l.outfits[_at(l)]);
+    // 내 스타일을 따른 까닭은 접어 두지 않고 바로 보여 준다
+    final mine = tasteReason(found.items, widget.taste);
+    final outfit = Outfit(
+      items: found.items,
+      score: found.score,
+      off: found.off,
+      reasons: [
+        for (final r in found.reasons)
+          if (r != mine) r,
+      ],
+      cautions: found.cautions,
+      missing: found.missing,
+    );
+    final line = mine ?? (plan == null ? _styleMiss(l) : null);
+    final style = plan == null ? styleOf(found.items, widget.taste) : null;
+    final asks = invite ? const _StyleInvite() : null;
+    final roomy = widget.room >= 600;
     final isToday = widget.day == context.watch<PlanViewModel>().today;
     return _Part(
       before: before,
       stage: OutfitCard(
         outfit: outfit,
-        tag: tag,
+        // 옷이 작게 놓이는 낮은 화면에서는 이름표가 옷을 덮지 않게 짧게 적는다
+        tag: style == null
+            ? tag
+            : roomy
+            ? '내 스타일 · $style'
+            : style,
         reserved: [
           for (final i in outfit.items)
             if (l.reserved.any((r) => r.id == i.id)) i,
@@ -779,13 +836,25 @@ class _DayPageState extends State<_DayPage> {
             ],
           ],
         ),
+        if (roomy && asks != null) ...[const SizedBox(height: 10), asks],
       ],
       notes: [
+        if (!roomy && asks != null) ...[asks, const SizedBox(height: 16)],
+        if (line != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: NameText(
+              line,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
         OutfitNotes(
           outfit,
-          caption:
-              '$about · 추천 코디 ${total == 1 ? '' : '${_at(l) + 1} / $total'}'
-                  .trim(),
+          caption: _bound(
+            context,
+            '$about · 추천 코디 ${total == 1 ? '' : '${_at(l) + 1} / $total'}'
+                .trim(),
+          ),
           advice: dressAdvice(l.weather),
           onFindMissing: () => context.read<HomeTab>().go(HomeTab.shop),
         ),
@@ -796,9 +865,29 @@ class _DayPageState extends State<_DayPage> {
   }
 }
 
+/// 고른 스타일의 옷이 이 코디에 없을 때 — 왜 없는지 사실대로 한 줄. 스타일을 안 골랐으면 null
+String? _styleMiss(_Look l) {
+  final r = l.request, looks = l.request.taste.looks;
+  if (looks.isEmpty) return null;
+  final word = looks.length == 1 ? styleWord(looks.first) : '고른 스타일의';
+  if (l.outfits.any((o) => tasteReason(o.items, r.taste) != null)) {
+    return '$word 옷은 다른 추천에 있어요';
+  }
+  final any = r.closet.any(
+    (i) => i.owned && likesStyle(i, r.taste) && itemFit(i, r).off == 0,
+  );
+  return any ? '스타일보다 날씨에 먼저 맞춰 골랐어요' : '이날 입을 만한 $word 옷이 옷장에 없어요';
+}
+
+/// 글자를 키운 화면의 작은 설명 — 낱말과 '1 / 5' 가운데서 줄이 바뀌지 않게 묶는다
+String _bound(BuildContext context, String text) =>
+    MediaQuery.textScalerOf(context).scale(10) < 12
+    ? text
+    : keepWords(text.replaceAll(' / ', '\u00a0/\u00a0'));
+
 /// 입기로 해 둔 옷은 날씨에 안 맞아도 넣되, 추천이 말하지 않은 아쉬운 점은 덧붙여 알린다
 Outfit _withReserved(_Look l, Outfit o) {
-  final target = targetFor(l.weather, l.plan?.look ?? planTypes['일상']!);
+  final target = targetFor(l.weather, l.look);
   return Outfit(
     items: o.items,
     score: o.score,
@@ -854,6 +943,53 @@ class _WhitePill extends StatelessWidget {
     onPressed: onPressed,
     icon: Icon(icon, size: 19),
     label: Text(label),
+  );
+}
+
+/// 아직 내 스타일을 고르지 않은 사람에게 한 번만 — 닫으면 다시 나오지 않는다 (메뉴에서 언제든 연다)
+class _StyleInvite extends StatelessWidget {
+  const _StyleInvite();
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0x8CFFFFFF),
+    shape: const StadiumBorder(),
+    clipBehavior: Clip.antiAlias,
+    child: Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: () => Navigator.of(
+              context,
+            ).push(motionRoute<void>(context, const MyStyleScreen())),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 20),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '내 스타일 알려 주기',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.arrow_forward, size: 17),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: '다음에 하기',
+          onPressed: () =>
+              context.read<SettingsViewModel>().dismissStyleInvite(),
+          icon: const Icon(Icons.close, size: 18),
+        ),
+      ],
+    ),
   );
 }
 

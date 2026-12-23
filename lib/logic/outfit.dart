@@ -8,6 +8,7 @@ import '../models/item.dart';
 import '../models/my_style.dart';
 import '../models/weather.dart';
 import 'josa.dart';
+import 'taste.dart';
 
 /// 추천에 필요한 조건 묶음
 class OutfitRequest {
@@ -20,6 +21,7 @@ class OutfitRequest {
     this.mustInclude,
     this.fixed = const [],
     this.taste = const MyStyle(),
+    this.free = false,
   });
 
   final List<Item> closet; // 위시(owned == false)은 섞여 있어도 쓰지 않는다
@@ -31,6 +33,7 @@ class OutfitRequest {
   final List<Item> fixed; // 그대로 둘 옷 — 종류마다 하나 (영감에서 고정한 블록)
 
   final MyStyle taste; // 내 스타일 — 비어 있으면 점수에 아무것도 더하지 않는다
+  final bool free; // 일정이 없는 날 — 좋아하는 옷이면 분위기가 한 단계 달라도 괜찮다
 
   /// 종류 → 꼭 넣을 옷
   Map<String, Item> get _kept => {
@@ -723,6 +726,16 @@ double _itemScore(Item i, OutfitRequest r) {
   if (i.category == '포인트') s += target.top == 3 && i.warmth == 3 ? 4 : 1;
   // 한 벌로 끝나는 옷은 상의-하의 색을 맞춘 것과 같다
   if (i.category == '원피스') s += 6;
+  if (!r.taste.isEmpty) {
+    final taste = tasteScore(i, r.taste);
+    // 머플러 · 비니가 필요한 추운 날에는 좋아하는 가방이나 볼캡이 그 자리를 빼앗지 않는다
+    final cold = i.category == '포인트' && target.top == 3 && i.warmth < 3;
+    s += cold ? math.min(0, taste) : taste;
+    // 원피스는 상의 · 하의 두 자리를 맡으니, 일정이 없는 날엔 두 벌만큼 좋아한 것으로 본다
+    if (r.free && i.category == '원피스') s += math.max(0, taste);
+    // 일정이 없으면 편한 옷과 단정한 옷 사이의 감점은 좋아하는 스타일이 지운다
+    if (r.free && gap == 1 && r.look != '운동' && likesStyle(i, r.taste)) s += 9;
+  }
   return s;
 }
 
@@ -763,6 +776,7 @@ Outfit _explain(List<Item> items, double score, int off, OutfitRequest r) {
   _explainWind(items, outer, r, reasons, cautions);
   _explainWarmth(items, outer, r, reasons, cautions);
   _explainLook(items, r.look, reasons, cautions);
+  if (tasteReason(items, r.taste) case final mine?) reasons.add(mine);
   _explainColor(items, reasons, cautions);
 
   if (items.any((i) => r.liked.contains(i.id))) {
