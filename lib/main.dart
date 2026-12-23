@@ -19,6 +19,7 @@ import 'screens/palette_screen.dart';
 import 'screens/closet_screen.dart';
 import 'viewmodels/item_view_model.dart';
 import 'viewmodels/settings_view_model.dart';
+import 'widgets/app_style.dart';
 
 void main() {
   // 기본은 json-server. 데모 사이트(--dart-define=DEMO=true)만 메모리 목록을 쓴다.
@@ -65,10 +66,8 @@ class CodiPaletteApp extends StatelessWidget {
     return MaterialApp(
       title: '코디 팔레트',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFFA9774B), // 카멜 (코디 포인트 톤)
-        useMaterial3: true,
-      ),
+      // 스타일(색 띠 · 옷장)에 따라 저채도 테마가 바뀐다
+      theme: buildAppTheme(context.watch<SettingsViewModel>().style),
       initialRoute: AppRoutes.home,
       // 상세·폼은 데이터(Item)를 넘기고 Hero를 쓰므로 Navigator.push(motionRoute)로 연다.
       routes: {

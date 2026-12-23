@@ -5,8 +5,7 @@ import '../models/item.dart';
 import 'item_repository.dart';
 
 class MemoryItemRepository implements ItemRepository {
-  MemoryItemRepository({List<Item>? seed})
-    : _cards = [...(seed ?? demoItems)];
+  MemoryItemRepository({List<Item>? seed}) : _cards = [...(seed ?? demoItems)];
 
   final List<Item> _cards;
   int _nextId = 100;
@@ -31,6 +30,7 @@ class MemoryItemRepository implements ItemRepository {
       code: draft.code,
       hex: draft.hex,
       note: draft.note,
+      image: draft.image,
     );
     _cards.add(saved);
     return saved;

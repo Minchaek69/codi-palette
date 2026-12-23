@@ -33,6 +33,30 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <script>
+    // 사진 고르기 (lib/data/photo_picker_web.dart가 부른다): 긴 변 800px JPEG로 줄여 돌려준다
+    window.codiPickPhoto = (camera) => new Promise((resolve, reject) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      if (camera) input.capture = 'environment';
+      input.oncancel = () => resolve(null);
+      input.onchange = async () => {
+        try {
+          const bitmap = await createImageBitmap(input.files[0]);
+          const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(bitmap.width * scale);
+          canvas.height = Math.round(bitmap.height * scale);
+          canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      input.click();
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

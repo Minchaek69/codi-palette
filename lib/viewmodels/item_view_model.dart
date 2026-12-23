@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config.dart';
 import '../data/item_repository.dart';
+import '../data/pin_repository.dart';
 import '../models/item.dart';
 
 /// 로딩·오류·빈 상태를 일부러 보기 위한 데모 스위치
@@ -26,12 +27,17 @@ enum DemoState {
 }
 
 class ItemViewModel extends ChangeNotifier {
-  ItemViewModel(this._repo, {DemoState? demoState})
-    : _demoState = demoState ?? DemoState.fromName(demoStateFromDefine) {
+  ItemViewModel(this._repo, {DemoState? demoState, PinRepository? pins})
+    : _pins = pins ?? PinRepository(),
+      _demoState = demoState ?? DemoState.fromName(demoStateFromDefine) {
     load();
   }
 
   final ItemRepository _repo;
+  final PinRepository _pins;
+
+  /// 붙여 넣은 링크(Pinterest 핀 · 이미지 주소) → 사진 주소
+  Future<String> resolveImage(String link) => _pins.resolveImage(link);
 
   // ── 목록 (FutureBuilder가 이 Future 하나를 지켜본다) ──
   // 주의: build() 안에서 Future를 새로 만들면 다시 그릴 때마다 요청이 또 나간다.

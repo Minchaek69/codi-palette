@@ -1,11 +1,14 @@
 // 화면 3 — 추가/수정 폼: Form + 입력 검증 → json-server POST(새로) / PATCH(수정) → 목록 갱신
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../data/photo_picker.dart';
 import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
 import '../viewmodels/settings_view_model.dart';
 import '../widgets/dark_pattern_demo.dart';
+import '../widgets/garment.dart';
 import '../widgets/motion.dart';
 
 /// StatefulWidget: 입력 중인 글자 · 저장 중 여부처럼 이 화면 안에서 바뀌는 값을 가진다.
@@ -26,6 +29,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   late final _hex = TextEditingController(text: widget.initial?.hex ?? '#');
   late final _note = TextEditingController(text: widget.initial?.note);
   late String? _series = widget.initial?.category;
+  late String _image = widget.initial?.image ?? '';
   bool _saving = false;
   bool _triedSubmit = false; // 한 번 저장을 눌러 본 뒤부터는 입력할 때마다 다시 검사
 
@@ -77,6 +81,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       code: _code.text.trim(),
       hex: _normalizeHex(_hex.text),
       note: _note.text.trim(),
+      image: _image,
     );
 
     setState(() => _saving = true);
@@ -98,16 +103,48 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     }
   }
 
+  // ── 사진: 촬영 · 사진첩 · 링크(Pinterest) ──
+  Future<void> _setImage(Future<String?> Function() load) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final image = await load();
+      if (image != null && mounted) setState(() => _image = image);
+    } on FormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } on PlatformException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(e.message ?? '사진을 가져오지 못했습니다.')),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('사진을 가져오지 못했습니다. 다시 시도해 주세요.')),
+      );
+    }
+  }
+
+  Future<void> _pasteLink() async {
+    final vm = context.read<ItemViewModel>();
+    final link = await showDialog<String>(
+      context: context,
+      builder: (_) => const _LinkDialog(),
+    );
+    if (link == null) return;
+    await _setImage(() => vm.resolveImage(link));
+  }
+
   @override
   Widget build(BuildContext context) {
     final showDark = context.watch<SettingsViewModel>().showDarkPattern;
     // 입력한 색상코드를 바로 미리보기 (틀리면 회색)
-    final preview = Item(
+    final draft = Item(
       id: '',
       name: '',
-      category: _series ?? '뉴트럴',
+      category: _series ?? '',
       hex: _normalizeHex(_hex.text),
-    ).swatch;
+      image: _image,
+    );
+
+    final preview = draft.swatch;
 
     return Scaffold(
       appBar: AppBar(title: Text(_isNew ? '아이템 추가' : '아이템 수정')),
@@ -122,19 +159,63 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: preview,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.black12),
+              // 입력한 색을 넓게 미리 보여 준다
+              Container(
+                height: 120,
+                alignment: Alignment.bottomLeft,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: preview,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '색상코드를 입력하면 여기에 바로 미리보기됩니다.',
+                        style: TextStyle(color: onSwatch(preview)),
+                      ),
                     ),
+                    if (_image.isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      SizedBox.square(
+                        dimension: 84,
+                        child: ItemPicture(draft, radius: 18),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  if (canTakePhoto)
+                    ActionChip(
+                      avatar: const Icon(Icons.photo_camera_outlined),
+                      label: const Text('촬영'),
+                      onPressed: () => _setImage(() => pickPhoto(camera: true)),
+                    ),
+                  if (canChoosePhoto)
+                    ActionChip(
+                      avatar: const Icon(Icons.photo_library_outlined),
+                      label: const Text('사진 선택'),
+                      onPressed: () =>
+                          _setImage(() => pickPhoto(camera: false)),
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.link),
+                    label: const Text('Pinterest · 링크'),
+                    onPressed: _pasteLink,
                   ),
-                  const SizedBox(width: 12),
-                  const Expanded(child: Text('색상코드를 입력하면 왼쪽에 바로 미리보기됩니다.')),
+                  if (_image.isNotEmpty)
+                    ActionChip(
+                      avatar: const Icon(Icons.close),
+                      label: const Text('사진 빼기'),
+                      onPressed: () => setState(() => _image = ''),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -144,7 +225,6 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                 decoration: const InputDecoration(
                   labelText: '아이템명 *',
                   hintText: '예: 베이지 니트',
-                  border: OutlineInputBorder(),
                 ),
                 textInputAction: TextInputAction.next,
                 validator: validateName,
@@ -153,17 +233,20 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
               DropdownButtonFormField<String>(
                 key: const Key('field-category'),
                 initialValue: _series,
-                decoration: const InputDecoration(
-                  labelText: '종류 *',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: '종류 *'),
                 items: [
                   for (final s in itemCategories)
                     DropdownMenuItem(
                       value: s,
                       child: Row(
                         children: [
-                          Icon(categoryIcon(s), size: 18),
+                          SizedBox.square(
+                            dimension: 22,
+                            child: Garment(
+                              category: s,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
                           const SizedBox(width: 8),
                           Text(s),
                         ],
@@ -180,7 +263,6 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                 decoration: const InputDecoration(
                   labelText: '품번 (선택)',
                   hintText: '예: KNT-204',
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 16),
@@ -190,7 +272,6 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                 decoration: const InputDecoration(
                   labelText: '색상코드 * (#RRGGBB)',
                   hintText: '예: #E8DCC8',
-                  border: OutlineInputBorder(),
                 ),
                 onChanged: (_) => setState(() {}), // 미리보기 갱신
                 validator: validateHex,
@@ -202,7 +283,6 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                 decoration: const InputDecoration(
                   labelText: '메모',
                   hintText: '예: 데일리 기본. 코디 1순위.',
-                  border: OutlineInputBorder(),
                 ),
                 maxLines: 3,
                 validator: validateNote,
@@ -227,6 +307,51 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Pinterest 핀 링크나 이미지 주소를 붙여 넣는 창
+class _LinkDialog extends StatefulWidget {
+  const _LinkDialog();
+
+  @override
+  State<_LinkDialog> createState() => _LinkDialogState();
+}
+
+class _LinkDialogState extends State<_LinkDialog> {
+  final _link = TextEditingController();
+
+  @override
+  void dispose() {
+    _link.dispose();
+    super.dispose();
+  }
+
+  void _done() => Navigator.of(context).pop(_link.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('링크로 사진 넣기'),
+      content: TextField(
+        key: const Key('field-link'),
+        controller: _link,
+        autofocus: true,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(
+          hintText: 'https://www.pinterest.com/pin/…',
+          helperText: 'Pinterest 핀 링크나 이미지 주소',
+        ),
+        onSubmitted: (_) => _done(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('취소'),
+        ),
+        FilledButton(onPressed: _done, child: const Text('넣기')),
+      ],
     );
   }
 }

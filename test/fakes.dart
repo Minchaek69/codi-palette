@@ -26,6 +26,7 @@ class FakeItemRepository implements ItemRepository {
       code: draft.code,
       hex: draft.hex,
       note: draft.note,
+      image: draft.image,
     );
     colors.add(saved);
     created.add(saved);
@@ -41,6 +42,18 @@ class FakeItemRepository implements ItemRepository {
 }
 
 const sampleItems = [
-  Item(id: '1', name: '베이지 니트', category: '상의', code: 'KNT-204', hex: '#E8DCC8'),
-  Item(id: '2', name: '카멜 코트', category: '아우터', code: 'OUT-318', hex: '#A9774B'),
+  Item(
+    id: '1',
+    name: '베이지 니트',
+    category: '상의',
+    code: 'KNT-204',
+    hex: '#E8DCC8',
+  ),
+  Item(
+    id: '2',
+    name: '카멜 코트',
+    category: '아우터',
+    code: 'OUT-318',
+    hex: '#A9774B',
+  ),
 ];

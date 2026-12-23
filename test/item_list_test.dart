@@ -1,6 +1,7 @@
 // 목록 화면 4상태 테스트 — 가짜 Repository를 넣어 서버 없이 돈다.
 import 'package:codi_palette/main.dart';
 import 'package:codi_palette/viewmodels/item_view_model.dart';
+import 'package:codi_palette/widgets/garment.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,5 +59,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('아직 저장한 아이템이 없습니다.'), findsOneWidget);
+  });
+
+  testWidgets('스타일 전환: 옷장으로 바꿔도 같은 아이템과 담은 코디가 유지된다', (tester) async {
+    await tester.pumpWidget(
+      AppRoot(repository: FakeItemRepository(seed: sampleItems)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Garment), findsNothing); // 처음은 색 띠
+    await tester.tap(find.byIcon(Icons.favorite_border).first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('옷장'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Garment), findsNWidgets(2));
+    expect(find.text('베이지 니트'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
   });
 }

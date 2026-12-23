@@ -7,6 +7,14 @@ import 'package:provider/provider.dart';
 
 import 'fakes.dart';
 
+/// 폼이 길어 저장 버튼이 화면 밖에 있을 수 있으므로 스크롤해서 누른다
+Future<void> tapSave(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const Key('btn-save')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('btn-save')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('빈 칸으로 저장하면 검증 안내가 뜨고 저장되지 않는다', (tester) async {
     final repo = FakeItemRepository(seed: sampleItems);
@@ -15,8 +23,7 @@ void main() {
 
     await tester.tap(find.text('아이템 추가'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('btn-save')));
-    await tester.pumpAndSettle();
+    await tapSave(tester);
 
     expect(find.text('아이템명을 입력하세요.'), findsOneWidget);
     expect(find.text('종류를 고르세요.'), findsOneWidget);
@@ -24,11 +31,7 @@ void main() {
 
     // 1글자는 너무 짧다
     await tester.enterText(find.byKey(const Key('field-name')), '가');
-    // 오류 안내로 폼이 길어져 버튼이 화면 밖으로 밀리므로 스크롤한다
-    await tester.ensureVisible(find.byKey(const Key('btn-save')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('btn-save')));
-    await tester.pumpAndSettle();
+    await tapSave(tester);
     expect(find.text('아이템명은 2자 이상이어야 합니다.'), findsOneWidget);
   });
 
@@ -41,8 +44,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('field-name')), '라이트 베이지');
     await tester.enterText(find.byKey(const Key('field-hex')), '#XYZ');
-    await tester.tap(find.byKey(const Key('btn-save')));
-    await tester.pumpAndSettle();
+    await tapSave(tester);
     expect(find.textContaining('#RRGGBB 형식입니다'), findsOneWidget);
     expect(repo.created, isEmpty);
   });
@@ -60,8 +62,7 @@ void main() {
     await tester.tap(find.text('포인트').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('field-hex')), '#9CAE8E');
-    await tester.tap(find.byKey(const Key('btn-save')));
-    await tester.pumpAndSettle();
+    await tapSave(tester);
 
     expect(repo.created.single.name, '카키 셔츠');
     expect(repo.created.single.hex, '#9CAE8E');

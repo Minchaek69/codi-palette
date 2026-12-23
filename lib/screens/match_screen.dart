@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
 import '../widgets/color_match.dart';
+import '../widgets/garment.dart';
 import '../widgets/motion.dart';
 import 'item_detail_screen.dart';
 
@@ -65,12 +66,11 @@ class _MatchScreenState extends State<MatchScreen> {
           Row(
             children: [
               Container(
-                width: 72,
-                height: 72,
+                width: 104,
+                height: 104,
                 decoration: BoxDecoration(
                   color: _target,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.black12),
+                  borderRadius: BorderRadius.circular(28),
                 ),
               ),
               const SizedBox(width: 16),
@@ -78,7 +78,10 @@ class _MatchScreenState extends State<MatchScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('목표 색', style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      '목표 색',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                     Text(_hex),
                     const Text('아래 슬라이더로 색을 맞추거나, 목록의 아이템을 기준으로 가져오세요.'),
                   ],
@@ -87,9 +90,9 @@ class _MatchScreenState extends State<MatchScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          _channel('R', _r, Colors.red, (v) => setState(() => _r = v)),
-          _channel('G', _g, Colors.green, (v) => setState(() => _g = v)),
-          _channel('B', _b, Colors.blue, (v) => setState(() => _b = v)),
+          _channel('R', _r, (v) => setState(() => _r = v)),
+          _channel('G', _g, (v) => setState(() => _g = v)),
+          _channel('B', _b, (v) => setState(() => _b = v)),
           const SizedBox(height: 8),
           if (_mode == 0)
             Row(
@@ -120,7 +123,10 @@ class _MatchScreenState extends State<MatchScreen> {
             else
               ..._coordinatedSection(context, catalog),
             const SizedBox(height: 16),
-            Text('목록의 아이템을 기준으로', style: Theme.of(context).textTheme.titleSmall),
+            Text(
+              '목록의 아이템을 기준으로',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -157,15 +163,20 @@ class _MatchScreenState extends State<MatchScreen> {
       for (final m in matches)
         Card(
           child: ListTile(
-            leading: _swatch(m.card.swatch, 40),
+            leading: ItemThumb(m.card),
             title: Text(m.card.name),
             subtitle: Text(
-              m.card.code.isEmpty ? m.card.category : '${m.card.category} · ${m.card.code}',
+              m.card.code.isEmpty
+                  ? m.card.category
+                  : '${m.card.category} · ${m.card.code}',
             ),
-            trailing: Text('유사도 ${m.similarity}%',
-                style: Theme.of(context).textTheme.labelLarge),
-            onTap: () => Navigator.of(context)
-                .push(motionRoute(context, ItemDetailScreen(card: m.card))),
+            trailing: Text(
+              '유사도 ${m.similarity}%',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(motionRoute(context, ItemDetailScreen(card: m.card))),
           ),
         ),
     ];
@@ -174,30 +185,25 @@ class _MatchScreenState extends State<MatchScreen> {
   // 어울리는 색(배색): 보색·유사색을 색상환에서 뽑고 내 아이템에서 가장 가까운 색으로 매칭
   List<Widget> _coordinatedSection(BuildContext context, List<Item> catalog) {
     final harmonies = coordinatedColors(_target, catalog);
-    final picked =
-        harmonies.where((h) => h.match != null).map((h) => h.match!.card).toList();
+    final picked = harmonies
+        .where((h) => h.match != null)
+        .map((h) => h.match!.card)
+        .toList();
     return [
       Text('어울리는 배색', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 4),
-      Text('목표 색을 바탕으로, 색상환의 보색·유사색을 내 아이템에서 찾아 묶었습니다.',
-          style: Theme.of(context).textTheme.bodySmall),
+      Text(
+        '목표 색을 바탕으로, 색상환의 보색·유사색을 내 아이템에서 찾아 묶었습니다.',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
       const SizedBox(height: 12),
       // 바탕(목표색) + 뽑힌 색들을 한 띠로
-      ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Row(
-          children: [
-            Expanded(child: Container(height: 64, color: _target)),
-            for (final c in picked)
-              Expanded(child: Container(height: 64, color: c.swatch)),
-          ],
-        ),
-      ),
+      OutfitView(base: _target, items: picked),
       const SizedBox(height: 12),
       for (final h in harmonies)
         Card(
           child: ListTile(
-            leading: _swatch(h.match?.card.swatch ?? h.target, 40),
+            leading: h.match == null ? null : ItemThumb(h.match!.card),
             title: Text(h.match?.card.name ?? '(가까운 색 없음)'),
             subtitle: Text(
               h.match == null
@@ -210,7 +216,10 @@ class _MatchScreenState extends State<MatchScreen> {
                     tooltip: '상세 보기',
                     icon: const Icon(Icons.chevron_right),
                     onPressed: () => Navigator.of(context).push(
-                      motionRoute(context, ItemDetailScreen(card: h.match!.card)),
+                      motionRoute(
+                        context,
+                        ItemDetailScreen(card: h.match!.card),
+                      ),
                     ),
                   ),
           ),
@@ -218,32 +227,12 @@ class _MatchScreenState extends State<MatchScreen> {
     ];
   }
 
-  Widget _swatch(Color c, double size) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: c,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.black12),
-        ),
-      );
-
-  Widget _channel(
-    String label,
-    double value,
-    Color color,
-    ValueChanged<double> onChanged,
-  ) {
+  Widget _channel(String label, double value, ValueChanged<double> onChanged) {
     return Row(
       children: [
-        SizedBox(width: 20, child: Text(label, style: TextStyle(color: color))),
+        SizedBox(width: 20, child: Text(label)),
         Expanded(
-          child: Slider(
-            value: value,
-            min: 0,
-            max: 255,
-            onChanged: onChanged,
-          ),
+          child: Slider(value: value, min: 0, max: 255, onChanged: onChanged),
         ),
         SizedBox(width: 32, child: Text('${value.round()}')),
       ],

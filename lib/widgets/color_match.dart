@@ -18,7 +18,9 @@ double colorDistance(Color a, Color b) {
   final dg = (g1 - g2).toDouble();
   final db = (b1 - b2).toDouble();
   return math.sqrt(
-    (2 + rmean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rmean) / 256) * db * db,
+    (2 + rmean / 256) * dr * dr +
+        4 * dg * dg +
+        (2 + (255 - rmean) / 256) * db * db,
   );
 }
 
@@ -125,7 +127,11 @@ List<Harmony> coordinatedColors(
   final h = hsl[0], s = hsl[1], l = hsl[2];
   // 무채색이면 명도만 바꿔 대비를 준다
   final targets = <String, Color>{
-    '보색': _hslToColor(h + 180, s == 0 ? 0 : s, s == 0 ? (l > 0.5 ? 0.2 : 0.8) : l),
+    '보색': _hslToColor(
+      h + 180,
+      s == 0 ? 0 : s,
+      s == 0 ? (l > 0.5 ? 0.2 : 0.8) : l,
+    ),
     '유사색 1': _hslToColor(h + 30, s, l),
     '유사색 2': _hslToColor(h - 30, s, l),
   };

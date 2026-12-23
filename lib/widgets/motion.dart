@@ -23,18 +23,8 @@ Route<T> motionRoute<T>(BuildContext context, Widget page) {
   );
 }
 
-/// 종류 → 아이콘 (드롭다운·칩 보조 표시용)
-IconData categoryIcon(String category) => switch (category) {
-  '상의' => Icons.checkroom,
-  '하의' => Icons.dry_cleaning,
-  '아우터' => Icons.ac_unit,
-  '신발' => Icons.ice_skating,
-  '포인트' => Icons.star_outline,
-  _ => Icons.style_outlined,
-};
-
 /// 색상 위에 글자를 얹을 때 쓸 대비색(밝은 색엔 검정, 어두운 색엔 흰색)
 Color onSwatch(Color c) {
-  final luminance = c.computeLuminance();
-  return luminance > 0.5 ? Colors.black87 : Colors.white;
+  // 0.2 근처가 검정 · 흰 글자의 대비가 같아지는 밝기라, 늘 더 잘 읽히는 쪽을 고른다
+  return c.computeLuminance() > 0.2 ? const Color(0xFF1F2325) : Colors.white;
 }

@@ -11,6 +11,7 @@ class Item {
     this.code = '',
     this.hex = '#CCCCCC',
     this.note = '',
+    this.image = '',
   });
 
   /// json-server 0.17은 숫자 id, 1.x는 문자 id를 만든다 → 둘 다 받도록 문자열로 보관
@@ -20,6 +21,7 @@ class Item {
   final String code; // 품번/브랜드 (예: KNT-204)
   final String hex; // 색상코드 (#RRGGBB)
   final String note; // 메모 (코디 메모)
+  final String image; // 사진: https 주소 또는 data:image/… (없으면 '')
 
   /// "#RRGGBB" → Color. 형식이 틀리면 회색을 돌려준다(앱을 멈추지 않게).
   Color get swatch {
@@ -43,6 +45,7 @@ class Item {
     final code = json['code'];
     final hex = json['hex'];
     final note = json['note'];
+    final image = json['image'];
     return Item(
       id: '$id',
       name: name,
@@ -50,6 +53,7 @@ class Item {
       code: code is String ? code : '',
       hex: hex is String ? hex : '#CCCCCC',
       note: note is String ? note : '',
+      image: image is String ? image : '',
     );
   }
 
@@ -60,6 +64,7 @@ class Item {
     'code': code,
     'hex': hex,
     'note': note,
+    'image': image,
   };
 
   /// 불변 객체 — 바꿀 때는 복사본을 만든다 (14주 copyWith)
@@ -69,6 +74,7 @@ class Item {
     String? code,
     String? hex,
     String? note,
+    String? image,
   }) {
     return Item(
       id: id,
@@ -77,6 +83,7 @@ class Item {
       code: code ?? this.code,
       hex: hex ?? this.hex,
       note: note ?? this.note,
+      image: image ?? this.image,
     );
   }
 }

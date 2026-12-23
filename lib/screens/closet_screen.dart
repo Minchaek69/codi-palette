@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
-import '../widgets/motion.dart';
+import '../widgets/garment.dart';
 
 /// StatelessWidget: ViewModel의 마지막 목록을 읽어 종류별 개수를 그린다.
 class ClosetScreen extends StatelessWidget {
@@ -28,8 +28,10 @@ class ClosetScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('전체 ${all.length}개 아이템 · 코디 ${vm.paletteCount}개',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            '전체 ${all.length}개 아이템 · 코디 ${vm.paletteCount}개',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 16),
           for (final s in itemCategories)
             Padding(
@@ -37,10 +39,16 @@ class ClosetScreen extends StatelessWidget {
               child: Row(
                 children: [
                   SizedBox(
-                    width: 84,
+                    width: 92,
                     child: Row(
                       children: [
-                        Icon(categoryIcon(s), size: 18),
+                        SizedBox.square(
+                          dimension: 24,
+                          child: Garment(
+                            category: s,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
                         const SizedBox(width: 6),
                         Text(s),
                       ],
@@ -53,11 +61,11 @@ class ClosetScreen extends StatelessWidget {
                         return Align(
                           alignment: Alignment.centerLeft,
                           child: Container(
-                            height: 18,
+                            height: 28,
                             width: (c.maxWidth * frac).clamp(2.0, c.maxWidth),
                             decoration: BoxDecoration(
                               color: Theme.of(context).colorScheme.primary,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(14),
                             ),
                           ),
                         );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../viewmodels/item_view_model.dart';
+import '../widgets/garment.dart';
 
 /// StatelessWidget: 스스로 바뀌는 상태 없이 ViewModel의 팔레트를 읽어 그린다.
 class PaletteScreen extends StatelessWidget {
@@ -22,29 +23,12 @@ class PaletteScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 // 담은 색들을 하나의 띠로 — 배색이 한눈에 보인다
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Row(
-                    children: [
-                      for (final c in colors)
-                        Expanded(
-                          child: Container(height: 72, color: c.swatch),
-                        ),
-                    ],
-                  ),
-                ),
+                OutfitView(items: colors),
                 const SizedBox(height: 16),
                 for (final c in colors)
                   ListTile(
-                    leading: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: c.swatch,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.black12),
-                      ),
-                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: ItemThumb(c),
                     title: Text(c.name),
                     subtitle: Text(
                       c.code.isEmpty ? c.category : '${c.category} · ${c.code}',

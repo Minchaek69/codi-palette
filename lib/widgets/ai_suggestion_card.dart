@@ -6,7 +6,11 @@ import '../config.dart';
 import '../models/item.dart';
 
 class AiSuggestionCard extends StatefulWidget {
-  const AiSuggestionCard({super.key, required this.card, this.delay = aiMockDelay});
+  const AiSuggestionCard({
+    super.key,
+    required this.card,
+    this.delay = aiMockDelay,
+  });
 
   final Item card;
   final Duration delay;
