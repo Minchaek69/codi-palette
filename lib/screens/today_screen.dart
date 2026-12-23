@@ -5,7 +5,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/catalog.dart';
 import '../data/catalog_items.dart';
+import '../logic/buy_look.dart';
 import '../logic/josa.dart';
 import '../logic/outfit.dart';
 import '../logic/taste.dart';
@@ -20,11 +22,13 @@ import '../viewmodels/settings_view_model.dart';
 import '../viewmodels/weather_view_model.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/app_style.dart';
+import '../widgets/buy_notes.dart';
 import '../widgets/city_picker.dart';
 import '../widgets/collage.dart';
 import '../widgets/motion.dart';
 import '../widgets/outfit_card.dart';
 import '../widgets/paper_bits.dart' show NameText, keepWords;
+import '../widgets/pill_switch.dart';
 import '../widgets/state_views.dart';
 import 'home_shell.dart';
 import 'my_style_screen.dart';
@@ -214,6 +218,7 @@ class _Look {
   bool get ready => status != WeatherStatus.loading;
   late final request = _ask();
   late final outfits = recommendOutfits(request, count: 5);
+  late final buys = outfitsToBuy(request, catalogItems);
 }
 
 /// [day]에 입기로 해 둔 옷을 자리마다 하나씩. 겹치면 옷장에 나중에 넣은 옷을 쓴다.
@@ -370,6 +375,9 @@ class _DayPageState extends State<_DayPage> {
   // 모두 일정 id를 열쇠로 쓴다 (일정이 없는 날은 '')
   final _turn = <String, int>{};
   final _saving = <String>{};
+  bool _toBuy = false; // '새 옷으로'를 보는 중인지
+  final _ways = <String, int>{}; // 새 옷마다 가진 옷과 만들 수 있는 코디 수 (한 번만 센다)
+
   @override
   void didUpdateWidget(_DayPage old) {
     super.didUpdateWidget(old);
@@ -377,6 +385,7 @@ class _DayPageState extends State<_DayPage> {
     if (old.day != widget.day) {
       _turn.clear();
       _saving.clear();
+      _ways.clear();
     }
     // 내 스타일을 바꾸고 돌아오면 가장 알맞은 첫 추천부터 보여 준다
     if (old.taste != widget.taste) {
@@ -388,9 +397,11 @@ class _DayPageState extends State<_DayPage> {
   }
 
   /// 지금 보이는 추천의 번호. 옷장이 바뀌어 추천 수가 줄어도 안전하게
-  int _at(_Look l) => (_turn[l.id] ?? 0) % l.outfits.length;
+  int _at(_Look l) => (_turn[l.id] ?? 0) % (_toBuy ? l.buys : l.outfits).length;
 
-  List<Item> _shown(_Look l) => l.chosen.isNotEmpty
+  List<Item> _shown(_Look l) => _toBuy && l.ready && l.buys.isNotEmpty
+      ? l.buys[_at(l)].items
+      : l.chosen.isNotEmpty
       ? l.chosen
       : l.ready && l.outfits.isNotEmpty
       ? l.outfits[_at(l)].items
@@ -474,6 +485,25 @@ class _DayPageState extends State<_DayPage> {
         onSelect: widget.onSelect,
       ),
       const SizedBox(height: 8),
+      // 옷장이 비었을 때는 옷부터 담게 하고, 날씨를 기다리는 동안에는 고를 것이 없다
+      if (looks.any((l) => l.ready) &&
+          context.watch<ItemViewModel>().lastLoaded.isNotEmpty) ...[
+        _pad(
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PillSwitch(
+              labels: const ('내 옷으로', '새 옷으로'),
+              width: 92,
+              second: _toBuy,
+              onChanged: (v) => setState(() {
+                _toBuy = v;
+                _turn.clear();
+              }),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -685,6 +715,8 @@ class _DayPageState extends State<_DayPage> {
       if (l.city.name != home.name) _CityWeather(l),
     ];
 
+    if (_toBuy && l.ready) return _buyPart(l, before, about);
+
     // ① 고정한 코디
     if (l.chosen.isNotEmpty) {
       final w = l.weather;
@@ -852,6 +884,78 @@ class _DayPageState extends State<_DayPage> {
     );
   }
 
+  /// 새 옷으로 맞춘 한 벌 — 첫 벌은 모두 새 옷, 그다음은 가진 옷을 다시 쓰고 하나만 새로 산다
+  _Part _buyPart(_Look l, List<Widget> before, String about) {
+    final vm = context.watch<ItemViewModel>();
+    final total = l.buys.length;
+    if (total == 0) {
+      return _Part(before: [...before, const Text('이날에 맞는 새 옷을 찾지 못했어요.')]);
+    }
+    final outfit = l.buys[_at(l)];
+    final fresh = [
+      for (final i in outfit.items)
+        if (isCatalog(i)) i,
+    ];
+    final reused = outfit.items.length - fresh.length;
+    final notYet = [
+      for (final i in fresh)
+        if (!vm.wishes.any((w) => w.image == i.image)) i,
+    ];
+    final saving = _saving.contains(l.id);
+    return _Part(
+      before: before,
+      stage: OutfitCard(
+        outfit: outfit,
+        tag: reused == 0 ? '새 옷 한 벌' : '내 옷 $reused벌 + 새 옷 ${fresh.length}벌',
+        fresh: reused == 0 ? const [] : fresh,
+      ),
+      actions: [
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+                onPressed: saving || notYet.isEmpty
+                    ? null
+                    : () => _wish(l, notYet),
+                child: Text(
+                  saving
+                      ? '저장하는 중…'
+                      : notYet.isEmpty
+                      ? '위시 항아리에 담았어요'
+                      : '새 옷 ${notYet.length}벌 위시에 담기',
+                ),
+              ),
+            ),
+            if (total > 1) ...[const SizedBox(width: 10), _shuffle(l, total)],
+          ],
+        ),
+      ],
+      notes: [
+        for (final r in outfit.reasons.take(1))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: NameText(
+              r,
+              maxLines: 3,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        BuyNotes(
+          outfit,
+          caption: _bound(context, '$about · ${_at(l) + 1} / $total'),
+          isNew: isCatalog,
+          waysOf: (i) => _ways['${l.id}|${i.id}'] ??= waysOn(
+            i,
+            vm.lastLoaded,
+            l.weather,
+            l.look,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _shuffle(_Look l, int total) => IconButton.filled(
     tooltip: '다른 추천',
     style: IconButton.styleFrom(
@@ -865,6 +969,26 @@ class _DayPageState extends State<_DayPage> {
     // 다시 읽기(새로고침)와 헷갈리지 않게 '섞기' 그림을 쓴다
     icon: const Icon(Icons.shuffle),
   );
+
+  /// 새 옷을 위시 항아리에. 하나가 실패하면 남은 것만 다시 누르면 된다
+  Future<void> _wish(_Look l, List<Item> fresh) async {
+    final vm = context.read<ItemViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    if (_saving.contains(l.id)) return; // 화면이 바뀌기 전의 두 번째 누름
+    setState(() => _saving.add(l.id));
+    var said = '위시 항아리에 담았어요.';
+    try {
+      for (final i in fresh) {
+        await vm.save(i.copyWith(id: '', owned: false), isNew: true);
+      }
+    } catch (_) {
+      said = '다 담지 못했어요. 연결을 확인하고 다시 눌러 주세요.';
+    }
+    // 목록을 다시 읽을 때까지 잠가 같은 옷이 두 번 담기지 않게 한다
+    await vm.itemsFuture.then((_) {}, onError: (_) {});
+    messenger.showSnackBar(SnackBar(content: Text(said)));
+    if (mounted) setState(() => _saving.remove(l.id));
+  }
 }
 
 /// 고른 스타일의 옷이 이 코디에 없을 때 — 왜 없는지 사실대로 한 줄. 스타일을 안 골랐으면 null

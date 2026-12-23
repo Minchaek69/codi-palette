@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../logic/color_kin.dart';
+import '../logic/buy_look.dart';
 import '../models/item.dart';
 import '../viewmodels/item_view_model.dart';
 import '../widgets/ai_suggestion_card.dart';
@@ -126,6 +127,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               BigTitle(_card.name, maxLines: 3),
               const SizedBox(height: 8),
               _Facts(_card),
+              if (_card.owned) _Ways(_card),
               Measured([_card], builder: (context) => _Hero(_card)),
               if (_card.note.isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -221,6 +223,47 @@ class _Facts extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// 가진 옷과 몇 가지로 돌려 입을 수 있는지. StatefulWidget: 옷장이 그대로면 다시 세지 않는다
+class _Ways extends StatefulWidget {
+  const _Ways(this.card);
+
+  final Item card;
+
+  @override
+  State<_Ways> createState() => _WaysState();
+}
+
+class _WaysState extends State<_Ways> {
+  Object? _from;
+  int _count = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final closet = context.watch<ItemViewModel>().lastLoaded;
+    final from = Object.hash(
+      widget.card,
+      Object.hashAll([
+        for (final i in closet) (i.id, i.hex, i.warmth, i.look, i.category),
+      ]),
+    );
+    if (_from != from) {
+      _from = from;
+      _count = waysInYear(widget.card, [
+        for (final i in closet)
+          if (i.id != widget.card.id) i,
+      ]);
+    }
+    if (_count == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        '가진 옷과 ${waysText(_count)}로 돌려 입을 수 있어요',
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+    );
+  }
 }
 
 /// 큰 옷 사진. 위시면 이름표를 붙인다

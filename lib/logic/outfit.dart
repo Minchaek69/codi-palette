@@ -789,6 +789,13 @@ Outfit _explain(List<Item> items, double score, int off, OutfitRequest r) {
       r.closet.any((i) => _isUpper(i) && r.recentlyWorn.contains(i.id))) {
     reasons.add('가까운 다른 일정과 겹치지 않는 ${upper.category}예요');
   }
+  // 겉옷 · 바지 · 신발은 며칠 이어 입어도 된다 — 윗옷이 다르면 다른 코디다
+  final again = items
+      .where((i) => !_isUpper(i) && r.recentlyWorn.contains(i.id))
+      .firstOrNull;
+  if (again != null && (upper == null || !r.recentlyWorn.contains(upper.id))) {
+    reasons.add('${josa(again.name, '을', '를')} 한 번 더 — 윗옷을 바꿔 다르게 입어요');
+  }
   _explainSky(items, r.weather, reasons, cautions);
 
   return Outfit(
