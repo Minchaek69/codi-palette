@@ -348,6 +348,7 @@ void main() {
       expect(find.text(c), findsOneWidget);
     }
     expect(find.text('비 소식이 있어요. 우산을 챙기세요'), findsOneWidget);
+    expect(find.text('우산 챙기기'), findsWidgets); // 날씨 줄에도 바로 보인다
     expect(find.text(outfit.reasons.first), findsNothing);
 
     await tap(tester, '왜 이 옷이냐면');

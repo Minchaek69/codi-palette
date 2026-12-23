@@ -1153,6 +1153,9 @@ class _WeatherLine extends StatelessWidget {
                   : '예보 없음 · 서울 평년 기온',
               style: text.bodyMedium,
             ),
+            // 비 오는 날 가장 자주 잊는 것이라, 아래 주의 문구까지 내리지 않아도 보이게 한다
+            if (w.needsUmbrella)
+              const StickerTag('우산 챙기기', icon: Icons.umbrella),
           ],
         ),
         _WeatherFallback(city),

@@ -55,6 +55,9 @@ class DayWeather {
       rainChance >= 60 ||
       code >= 51 && !(isDrizzle && (_rainChance ?? 100) < 30);
 
+  /// 우산을 챙기라고 크게 알릴 날 — 눈은 빼고, 진짜 예보가 있을 때만
+  bool get needsUmbrella => isForecast && isWet && !isSnow;
+
   /// 옷을 고르는 기준 온도. 낮에 주로 움직이므로 최고 쪽에 무게를 둔다.
   /// 체감 온도에는 바람이 이미 들어 있어 또 빼지 않는다. 없으면 바람만큼 조금 낮춰 본다.
   double get feels {

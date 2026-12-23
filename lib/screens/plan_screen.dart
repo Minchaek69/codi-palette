@@ -230,6 +230,7 @@ class _DayHeader extends StatelessWidget {
     final text = w.isForecast
         ? '${city.name} ${w.label} · 최고 $high° · 최저 $low°'
               '${w.rainChance > 0 ? ' · 강수 ${w.rainChance}%' : ''}'
+              '${w.needsUmbrella ? ' · 우산 챙기기' : ''}'
         : switch (vm.statusOf(city)) {
             WeatherStatus.loading => '날씨를 불러오는 중…',
             WeatherStatus.error => '예보 없음 · 날씨를 불러오지 못했어요',

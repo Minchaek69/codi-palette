@@ -371,6 +371,7 @@ class _DayCell extends StatelessWidget {
             : '일정 ${plans.length}개: ${plans.map((p) => p.title).join(', ')}',
         if (diary != null) '일기 있음',
         if (hasTemp) '최고 ${weather.high.round()}도, 최저 ${weather.low.round()}도',
+        if (weather.needsUmbrella) '우산 챙기기',
       ].join(', '),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -411,6 +412,15 @@ class _DayCell extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Row(
                     children: [
+                      if (weather.needsUmbrella)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 2),
+                          child: Icon(
+                            Icons.umbrella,
+                            size: 11,
+                            color: scheme.primary,
+                          ),
+                        ),
                       Text(
                         tempRange(weather),
                         style: TextStyle(
