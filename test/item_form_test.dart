@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:codi_palette/data/catalog.dart';
 import 'package:codi_palette/data/pin_repository.dart';
 import 'package:codi_palette/data/profile_repository.dart';
 import 'package:codi_palette/models/item.dart';
@@ -138,6 +139,11 @@ Future<void> enterHex(WidgetTester tester, String hex) async {
   await tapVisible(tester, find.text('색상코드로 입력'));
   await tester.enterText(find.byKey(const Key('field-hex')), hex);
 }
+
+/// 넣고 있는 옷의 그림 — 종류 고르기의 예시 사진은 뺀다
+final _draftPicture = find.byWidgetPredicate(
+  (w) => w is ItemPicture && !isCatalog(w.item),
+);
 
 void main() {
   testWidgets('빈 칸으로 저장하면 검증 안내가 뜨고 저장되지 않는다', (tester) async {
@@ -421,7 +427,7 @@ void main() {
     const photo = 'https://shop.example.com/img/knit.jpg';
     const draft = Item(id: '', name: '니트', category: '상의', hex: '#');
     Item shown(WidgetTester tester) =>
-        tester.widget<ItemPicture>(find.byType(ItemPicture).last).item;
+        tester.widget<ItemPicture>(_draftPicture.last).item;
     FilledButton save(WidgetTester tester) =>
         tester.widget<FilledButton>(find.byKey(const Key('btn-save')));
 
@@ -564,8 +570,7 @@ void main() {
       tester.getSemantics(find.text('아우터')),
       isSemantics(isButton: true, hasSelectedState: true, isSelected: true),
     );
-    Item draft() =>
-        tester.widget<ItemPicture>(find.byType(ItemPicture).first).item;
+    Item draft() => tester.widget<ItemPicture>(_draftPicture.first).item;
     expect(stickerOfItem(draft()), '자켓');
     await tester.enterText(find.byKey(const Key('field-name')), '카멜 코트');
     await tester.pumpAndSettle();

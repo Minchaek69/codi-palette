@@ -76,7 +76,7 @@ class _MatchScreenState extends State<MatchScreen> {
           if (closet.isNotEmpty) ...[
             const SizedBox(height: 10),
             Padding(
-              padding: side + const EdgeInsets.only(left: 4),
+              padding: side,
               child: Text('내 옷을 기준으로', style: text.titleMedium),
             ),
             _ItemStrip(
@@ -146,10 +146,7 @@ class _MatchScreenState extends State<MatchScreen> {
     final hex = '#${target.toARGB32().toRadixString(16).substring(2)}';
     return Container(
       color: target,
-      padding: EdgeInsets.symmetric(
-        horizontal: sideOf(context) + 4,
-        vertical: 22,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: sideOf(context), vertical: 22),
       child: DefaultTextStyle.merge(
         style: TextStyle(color: fg),
         child: Column(

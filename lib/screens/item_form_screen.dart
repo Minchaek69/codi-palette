@@ -15,7 +15,6 @@ import '../widgets/garment.dart';
 import '../widgets/motion.dart';
 import '../widgets/paper_bits.dart';
 import '../widgets/photo_source.dart';
-import '../widgets/sticker.dart';
 
 /// 옷에 흔한 색 — 색상코드를 몰라도 눌러서 고른다 (무채색 → 푸른색 → 채도 낮은 색 → 짙은 색)
 const clothColors = {
@@ -771,12 +770,12 @@ class _CategoryPicker extends FormField<String> {
                LayoutBuilder(
                  builder: (context, box) => Wrap(
                    children: [
-                     for (final (n, c) in itemCategories.indexed)
+                     for (final c in itemCategories)
                        SizedBox(
                          width: box.maxWidth / (box.maxWidth > 500 ? 6 : 3),
                          child: _CategoryTile(
                            c,
-                           tilt: n.isEven ? -6 : 5,
+                           dim: field.value != null && field.value != c,
                            selected: field.value == c,
                            onTap: () {
                              field.didChange(c);
@@ -806,13 +805,13 @@ class _CategoryPicker extends FormField<String> {
 class _CategoryTile extends StatelessWidget {
   const _CategoryTile(
     this.category, {
-    required this.tilt,
+    required this.dim,
     required this.selected,
     required this.onTap,
   });
 
   final String category;
-  final double tilt;
+  final bool dim; // 다른 종류를 골랐으면 흐리게
   final bool selected;
   final VoidCallback onTap;
 
@@ -830,13 +829,10 @@ class _CategoryTile extends StatelessWidget {
             children: [
               SizedBox.fromSize(
                 size: const Size(76, 64),
-                child: Tilted(
-                  tilt,
-                  child: Sticker(
-                    shape: stickerOfItem(
-                      Item(id: '', name: '', category: category),
-                    ),
-                    color: selected ? inkColor : const Color(0xFFB9BDC7),
+                child: Opacity(
+                  opacity: dim ? 0.4 : 1,
+                  child: ItemPicture(
+                    catalogItems.firstWhere((i) => i.category == category),
                   ),
                 ),
               ),

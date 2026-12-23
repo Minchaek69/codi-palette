@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:codi_palette/data/catalog.dart';
 import 'package:codi_palette/viewmodels/diary_view_model.dart';
 import 'package:codi_palette/data/diary_repository.dart';
 import 'package:codi_palette/data/pin_repository.dart';
@@ -27,6 +28,11 @@ import 'fakes.dart';
 // 1×1 PNG
 const _png =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/// 넣고 있는 사진 — 종류 고르기의 예시 사진은 뺀다
+final _draftPhoto = find.byWidgetPredicate(
+  (w) => w is ItemPhoto && !isCatalog(w.item),
+);
 
 void main() {
   const pinImage = 'https://i.pinimg.com/564x/a.jpg';
@@ -262,7 +268,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('사진 선택'));
       await tester.pumpAndSettle();
-      expect(find.byType(ItemPhoto), findsOneWidget);
+      expect(_draftPhoto, findsOneWidget);
 
       await tester.ensureVisible(find.byKey(const Key('btn-save')));
       await tester.pumpAndSettle();
@@ -272,7 +278,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(ItemPhoto), findsOneWidget);
+      expect(_draftPhoto, findsOneWidget);
     });
 
     testWidgets('폰: 큰 버튼으로 바로 찍어 넣고, 못 오리면 찍는 요령을 알려 준다', (tester) async {
@@ -323,7 +329,7 @@ void main() {
       expect(asked, 1);
       picked.complete(base64Decode(_png));
       await tester.pumpAndSettle();
-      expect(find.byType(ItemPhoto), findsOneWidget);
+      expect(_draftPhoto, findsOneWidget);
 
       // 닫고 나면 다시 고를 수 있다
       await tester.ensureVisible(find.text('사진 선택'));

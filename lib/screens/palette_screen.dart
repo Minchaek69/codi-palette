@@ -72,10 +72,7 @@ class _Liked extends StatelessWidget {
       bottomOf(context),
     ),
     children: [
-      Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: BigTitle('최애\n${items.length}벌'),
-      ),
+      BigTitle('최애\n${items.length}벌'),
       const SizedBox(height: 22),
       if (_isOneOutfit) ...[
         // 한 벌이 되면 입은 모습대로 겹쳐 붙인다 — 배색이 한눈에 보인다
@@ -84,8 +81,7 @@ class _Liked extends StatelessWidget {
         for (final i in items)
           Row(
             children: [
-              const SizedBox(width: 4),
-              Flexible(
+              Expanded(
                 child: Text(
                   i.name,
                   style: Theme.of(context).textTheme.titleMedium,
